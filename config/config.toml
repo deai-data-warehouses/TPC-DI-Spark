@@ -1,0 +1,290 @@
+# ============================================================
+# TPC-DI Source File Schemas
+# ============================================================
+#
+# IMPORTANT: All source files (both .txt and .csv) do NOT have headers.
+# The column names below are used to label the data when reading.
+#
+# Pipe-delimited source files
+[source_files."Account.txt"]
+format = "pipe"
+header = false
+columns = [
+    "CDC_FLAG",
+    "CDC_DSN",
+    "CA_ID",
+    "CA_B_ID",
+    "CA_C_ID",
+    "CA_NAME",
+    "CA_TAX_ST",
+    "CA_ST_ID",
+]
+
+[source_files."CashTransaction.txt"]
+format = "pipe"
+header = false
+columns = [
+    "CT_CA_ID",
+    "CT_DTS",
+    "CT_AMT",
+    "CT_NAME",
+]
+
+[source_files."DailyMarket.txt"]
+format = "pipe"
+header = false
+columns = [
+    "DM_DATE",
+    "DM_S_SYMB",
+    "DM_CLOSE",
+    "DM_HIGH",
+    "DM_LOW",
+    "DM_VOL",
+]
+
+[source_files."Date.txt"]
+format = "pipe"
+header = false
+columns = [
+    "SK_DateID",
+    "DateValue",
+    "DateDesc",
+    "CalendarYearID",
+    "CalendarYearDesc",
+    "CalendarQtrID",
+    "CalendarQtrDesc",
+    "CalendarMonthID",
+    "CalendarMonthDesc",
+    "CalendarWeekID",
+    "CalendarWeekDesc",
+    "DayOfWeekNum",
+    "DayOfWeekDesc",
+    "FiscalYearID",
+    "FiscalYearDesc",
+    "FiscalQtrID",
+    "FiscalQtrDesc",
+    "HolidayFlag",
+]
+
+[source_files."HoldingHistory.txt"]
+format = "pipe"
+header = false
+columns = [
+    "HH_H_T_ID",
+    "HH_T_ID",
+    "HH_BEFORE_QTY",
+    "HH_AFTER_QTY",
+]
+
+[source_files."Industry.txt"]
+format = "pipe"
+header = false
+columns = [
+    "IN_ID",
+    "IN_NAME",
+    "IN_SC_ID",
+]
+
+[source_files."StatusType.txt"]
+format = "pipe"
+header = false
+columns = [
+    "ST_ID",
+    "ST_NAME",
+]
+
+[source_files."TaxRate.txt"]
+format = "pipe"
+header = false
+columns = [
+    "TX_ID",
+    "TX_NAME",
+    "TX_RATE",
+]
+
+[source_files."Time.txt"]
+format = "pipe"
+header = false
+columns = [
+    "SK_TimeID",
+    "TimeValue",
+    "HourID",
+    "HourDesc",
+    "MinuteID",
+    "MinuteDesc",
+    "SecondID",
+    "SecondDesc",
+    "MarketHoursFlag",
+    "OfficeHoursFlag",
+]
+
+[source_files."TradeHistory.txt"]
+format = "pipe"
+header = false
+columns = [
+    "TH_T_ID",
+    "TH_DTS",
+    "TH_ST_ID",
+]
+
+[source_files."Trade.txt"]
+format = "pipe"
+header = false
+columns = [
+    "T_ID",
+    "T_DTS",
+    "T_ST_ID",
+    "T_TT_ID",
+    "T_IS_CASH",
+    "T_S_SYMB",
+    "T_QTY",
+    "T_BID_PRICE",
+    "T_CA_ID",
+    "T_EXEC_NAME",
+    "T_TRADE_PRICE",
+    "T_CHRG",
+    "T_COMM",
+    "T_TAX",
+]
+
+[source_files."TradeType.txt"]
+format = "pipe"
+header = false
+columns = [
+    "TT_ID",
+    "TT_NAME",
+    "TT_IS_SELL",
+    "TT_IS_MRKT",
+]
+
+[source_files."WatchHistory.txt"]
+format = "pipe"
+header = false
+columns = [
+    "W_C_ID",
+    "W_S_SYMB",
+    "W_DTS",
+    "W_ACTION",
+]
+
+# ============================================================
+# CSV Source Files
+# ============================================================
+
+[source_files."HR.csv"]
+format = "csv"
+header = false
+columns = [
+    "EmployeeID",
+    "ManagerID",
+    "EmployeeFirstName",
+    "EmployeeLastName",
+    "EmployeeMI",
+    "EmployeeJobCode",
+    "EmployeeBranch",
+    "EmployeeOffice",
+    "EmployeePhone",
+]
+
+[source_files."Prospect.csv"]
+format = "csv"
+header = false
+columns = [
+    "AgencyID",
+    "LastName",
+    "FirstName",
+    "MiddleInitial",
+    "Gender",
+    "AddressLine1",
+    "AddressLine2",
+    "PostalCode",
+    "City",
+    "State",
+    "Country",
+    "Phone",
+    "Income",
+    "NumberCars",
+    "NumberChildren",
+    "MaritalStatus",
+    "Age",
+    "CreditRating",
+    "OwnOrRentFlag",
+    "Employer",
+    "NumberCreditCards",
+    "NetWorth",
+]
+
+# ============================================================
+# Audit Schema
+# ============================================================
+
+[audit_schema]
+columns = [
+    "DataSet",
+    "BatchID",
+    "Date",
+    "Attribute",
+    "Value",
+    "DValue",
+]
+
+# ============================================================
+# FINWIRE Fixed-Width Schemas
+# ============================================================
+
+[finwire_schemas.CMP]
+fields = [
+    { name = "PTS", width = 15 },
+    { name = "RecType", width = 3 },
+    { name = "CompanyName", width = 60 },
+    { name = "CIK", width = 10 },
+    { name = "Status", width = 4 },
+    { name = "IndustryID", width = 2 },
+    { name = "SPrating", width = 4 },
+    { name = "FoundingDate", width = 8 },
+    { name = "AddrLine1", width = 80 },
+    { name = "AddrLine2", width = 80 },
+    { name = "PostalCode", width = 12 },
+    { name = "City", width = 25 },
+    { name = "StateProvince", width = 20 },
+    { name = "Country", width = 24 },
+    { name = "CEOname", width = 46 },
+    { name = "Description", width = 150 },
+]
+
+[finwire_schemas.SEC]
+fields = [
+    { name = "PTS", width = 15 },
+    { name = "RecType", width = 3 },
+    { name = "Symbol", width = 15 },
+    { name = "IssueType", width = 6 },
+    { name = "Status", width = 4 },
+    { name = "Name", width = 70 },
+    { name = "ExID", width = 6 },
+    { name = "ShOut", width = 13 },
+    { name = "FirstTradeDate", width = 8 },
+    { name = "FirstTradeExchg", width = 8 },
+    { name = "Dividend", width = 12 },
+    { name = "CoNameOrCIK" },
+]
+
+[finwire_schemas.FIN]
+fields = [
+    { name = "PTS", width = 15 },
+    { name = "RecType", width = 3 },
+    { name = "Year", width = 4 },
+    { name = "Quarter", width = 1 },
+    { name = "QtrStartDate", width = 8 },
+    { name = "PostingDate", width = 8 },
+    { name = "Revenue", width = 17 },
+    { name = "Earnings", width = 17 },
+    { name = "EPS", width = 12 },
+    { name = "DilutedEPS", width = 12 },
+    { name = "Margin", width = 12 },
+    { name = "Inventory", width = 17 },
+    { name = "Assets", width = 17 },
+    { name = "Liabilities", width = 17 },
+    { name = "ShOut", width = 13 },
+    { name = "DilutedShOut", width = 13 },
+    { name = "CoNameOrCIK" },
+]
