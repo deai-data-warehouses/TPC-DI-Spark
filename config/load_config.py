@@ -27,6 +27,12 @@ from typing import Optional
 
 from pydantic import BaseModel
 
+class SparkConfig(BaseModel):
+    use_all_cores: bool = False
+    tune_memory_allocation: bool = True
+    app_name: str = "TPCDI"
+
+
 # ============================================================
 # Source File Configuration Models
 # ============================================================
@@ -34,7 +40,7 @@ from pydantic import BaseModel
 class SourceFileConfig(BaseModel):
     """Configuration for a single source data file."""
     
-    format: str  # "pipe" or "csv"
+    separator: str  # "|" or ","
     columns: list[str]
     header: bool = False  # Source files do NOT have headers
 
@@ -79,7 +85,9 @@ class Config(BaseModel):
     - audit_schema: Audit schema column list
     - finwire_schemas: Dict of Finwire schema configurations
     """
-    
+
+    spark: SparkConfig
+
     source_files: dict[str, SourceFileConfig]
     audit_schema: AuditSchemaConfig
     finwire_schemas: dict[str, FinwireSchemaConfig]
