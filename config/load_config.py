@@ -16,16 +16,23 @@ Usage:
     print(cmp_schema.fields[0].name)  # "PTS"
     print(cmp_schema.fields[0].width)  # 15
 
-    # Access XML structure config
-    xml_cfg = settings.source_files["CustomerMgmt.xml"].structure
-    print(xml_cfg.record_tag)  # "Action"
+    # Access XML source structure config
+    xml_cfg = settings.xml_sources["CustomerMgmt.xml"]
+    print(xml_cfg.record_element)  # "Action"
 """
 
 import tomllib
 from pathlib import Path
 from typing import Optional
 
-from pydantic import BaseModel
+from pydantic import BaseModel, ConfigDict, Field
+
+class SparkConfig(BaseModel):
+    use_all_cores: bool = False
+    tune_memory_allocation: bool = True
+    app_name: str = "TPCDI"
+    scale_factor: int = 3
+
 
 # ============================================================
 # Source File Configuration Models
@@ -34,7 +41,7 @@ from pydantic import BaseModel
 class SourceFileConfig(BaseModel):
     """Configuration for a single source data file."""
     
-    format: str  # "pipe" or "csv"
+    separator: str  # "|" or ","
     columns: list[str]
     header: bool = False  # Source files do NOT have headers
 
@@ -67,6 +74,23 @@ class FinwireSchemaConfig(BaseModel):
 
 
 # ============================================================
+# XML Source Configuration
+# ============================================================
+
+class XmlSourceConfig(BaseModel):
+    """Configuration for a single XML source file.
+
+    Nested element descriptors (e.g. [xml_sources."CustomerMgmt.xml".customer.name])
+    are kept as extra attributes, accessible by element name; each holds
+    optional "attributes" / "fields" / "elements" lists.
+    """
+    model_config = ConfigDict(extra="allow")
+
+    root_element: str
+    record_element: str
+
+
+# ============================================================
 # Main Configuration Model
 # ============================================================
 
@@ -78,11 +102,15 @@ class Config(BaseModel):
     - source_files: Dict of file configurations
     - audit_schema: Audit schema column list
     - finwire_schemas: Dict of Finwire schema configurations
+    - xml_sources: Dict of XML source configurations
     """
-    
+
+    spark: SparkConfig
+
     source_files: dict[str, SourceFileConfig]
     audit_schema: AuditSchemaConfig
     finwire_schemas: dict[str, FinwireSchemaConfig]
+    xml_sources: dict[str, XmlSourceConfig]
 
     @classmethod
     def load(cls, path: str | None = None) -> "Config":

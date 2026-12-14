@@ -2,12 +2,20 @@
 # TPC-DI Source File Schemas
 # ============================================================
 #
+[spark]
+use_all_cores = false
+tune_memory_allocation = true
+app_name = "TPCDI"
+# TODO: Maybe organize this better, I needed for the finwire loader but idk
+scale_factor = 3
+
 # IMPORTANT: All source files (both .txt and .csv) do NOT have headers.
 # The column names below are used to label the data when reading.
 #
-# Pipe-delimited source files
+
+# |-delimited source files
 [source_files."Account.txt"]
-format = "pipe"
+separator = "|"
 header = false
 columns = [
     "CDC_FLAG",
@@ -21,7 +29,7 @@ columns = [
 ]
 
 [source_files."CashTransaction.txt"]
-format = "pipe"
+separator = "|"
 header = false
 columns = [
     "CT_CA_ID",
@@ -31,7 +39,7 @@ columns = [
 ]
 
 [source_files."DailyMarket.txt"]
-format = "pipe"
+separator = "|"
 header = false
 columns = [
     "DM_DATE",
@@ -43,7 +51,7 @@ columns = [
 ]
 
 [source_files."Date.txt"]
-format = "pipe"
+separator = "|"
 header = false
 columns = [
     "SK_DateID",
@@ -67,7 +75,7 @@ columns = [
 ]
 
 [source_files."HoldingHistory.txt"]
-format = "pipe"
+separator = "|"
 header = false
 columns = [
     "HH_H_T_ID",
@@ -77,7 +85,7 @@ columns = [
 ]
 
 [source_files."Industry.txt"]
-format = "pipe"
+separator = "|"
 header = false
 columns = [
     "IN_ID",
@@ -86,7 +94,7 @@ columns = [
 ]
 
 [source_files."StatusType.txt"]
-format = "pipe"
+separator = "|"
 header = false
 columns = [
     "ST_ID",
@@ -94,7 +102,7 @@ columns = [
 ]
 
 [source_files."TaxRate.txt"]
-format = "pipe"
+separator = "|"
 header = false
 columns = [
     "TX_ID",
@@ -103,7 +111,7 @@ columns = [
 ]
 
 [source_files."Time.txt"]
-format = "pipe"
+separator = "|"
 header = false
 columns = [
     "SK_TimeID",
@@ -119,7 +127,7 @@ columns = [
 ]
 
 [source_files."TradeHistory.txt"]
-format = "pipe"
+separator = "|"
 header = false
 columns = [
     "TH_T_ID",
@@ -128,7 +136,7 @@ columns = [
 ]
 
 [source_files."Trade.txt"]
-format = "pipe"
+separator = "|"
 header = false
 columns = [
     "T_ID",
@@ -148,7 +156,7 @@ columns = [
 ]
 
 [source_files."TradeType.txt"]
-format = "pipe"
+separator = "|"
 header = false
 columns = [
     "TT_ID",
@@ -158,7 +166,7 @@ columns = [
 ]
 
 [source_files."WatchHistory.txt"]
-format = "pipe"
+separator = "|"
 header = false
 columns = [
     "W_C_ID",
@@ -172,7 +180,7 @@ columns = [
 # ============================================================
 
 [source_files."HR.csv"]
-format = "csv"
+separator = ","
 header = false
 columns = [
     "EmployeeID",
@@ -187,7 +195,7 @@ columns = [
 ]
 
 [source_files."Prospect.csv"]
-format = "csv"
+separator = ","
 header = false
 columns = [
     "AgencyID",
@@ -232,6 +240,7 @@ columns = [
 # FINWIRE Fixed-Width Schemas
 # ============================================================
 
+
 [finwire_schemas.CMP]
 fields = [
     { name = "PTS", width = 15 },
@@ -265,7 +274,7 @@ fields = [
     { name = "FirstTradeDate", width = 8 },
     { name = "FirstTradeExchg", width = 8 },
     { name = "Dividend", width = 12 },
-    { name = "CoNameOrCIK" },
+    { name = "CoNameOrCIK", widths = [10, 60] },
 ]
 
 [finwire_schemas.FIN]
@@ -286,5 +295,54 @@ fields = [
     { name = "Liabilities", width = 17 },
     { name = "ShOut", width = 13 },
     { name = "DilutedShOut", width = 13 },
-    { name = "CoNameOrCIK" },
+    { name = "CoNameOrCIK", widths = [10, 60] },
 ]
+
+
+# ============================================================
+# XML
+# ============================================================
+
+[xml_sources."CustomerMgmt.xml"]
+
+root_element = "Actions"
+record_element = "Action"
+
+[xml_sources."CustomerMgmt.xml".action]
+attributes = ["ActionType", "ActionTS"]
+
+[xml_sources."CustomerMgmt.xml".customer]
+attributes = [
+    "C_ID",
+    "C_TAX_ID",
+    "C_GNDR",
+    "C_TIER",
+    "C_DOB",
+]
+
+[xml_sources."CustomerMgmt.xml".customer.name]
+fields = ["C_L_NAME", "C_F_NAME", "C_M_NAME"]
+
+[xml_sources."CustomerMgmt.xml".customer.address]
+fields = [
+    "C_ADLINE1",
+    "C_ADLINE2",
+    "C_ZIPCODE",
+    "C_CITY",
+    "C_STATE_PROV",
+    "C_CTRY",
+]
+
+[xml_sources."CustomerMgmt.xml".customer.contact_info]
+fields = ["C_PRIM_EMAIL", "C_ALT_EMAIL"]
+
+[xml_sources."CustomerMgmt.xml".customer.contact_info.phone_number]
+elements = ["C_PHONE_1", "C_PHONE_2", "C_PHONE_3"]
+fields = ["C_CTRY_CODE", "C_AREA_CODE", "C_LOCAL", "C_EXT"]
+
+[xml_sources."CustomerMgmt.xml".customer.tax_info]
+fields = ["C_LCL_TX_ID", "C_NAT_TX_ID"]
+
+[xml_sources."CustomerMgmt.xml".customer.account]
+attributes = ["CA_ID", "CA_TAX_ST"]
+fields = ["CA_B_ID", "CA_NAME"]
