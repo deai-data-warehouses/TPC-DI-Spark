@@ -294,3 +294,47 @@ fields = [
     { name = "DilutedShOut", width = 13 },
     { name = "CoNameOrCIK" },
 ]
+
+[xml_sources."CustomerMgmt.xml"]
+
+root_element = "Actions"
+record_element = "Action"
+
+[xml_sources."CustomerMgmt.xml".action]
+attributes = ["ActionType", "ActionTS"]
+
+[xml_sources."CustomerMgmt.xml".customer]
+attributes = [
+    "C_ID",
+    "C_TAX_ID",
+    "C_GNDR",
+    "C_TIER",
+    "C_DOB",
+]
+
+[xml_sources."CustomerMgmt.xml".customer.name]
+fields = ["C_L_NAME", "C_F_NAME", "C_M_NAME"]
+
+[xml_sources."CustomerMgmt.xml".customer.address]
+fields = [
+    "C_ADLINE1",
+    "C_ADLINE2",
+    "C_ZIPCODE",
+    "C_CITY",
+    "C_STATE_PROV",
+    "C_CTRY",
+]
+
+[xml_sources."CustomerMgmt.xml".customer.contact_info]
+fields = ["C_PRIM_EMAIL", "C_ALT_EMAIL"]
+
+[xml_sources."CustomerMgmt.xml".customer.contact_info.phone_number]
+elements = ["C_PHONE_1", "C_PHONE_2", "C_PHONE_3"]
+fields = ["C_CTRY_CODE", "C_AREA_CODE", "C_LOCAL", "C_EXT"]
+
+[xml_sources."CustomerMgmt.xml".customer.tax_info]
+fields = ["C_LCL_TX_ID", "C_NAT_TX_ID"]
+
+[xml_sources."CustomerMgmt.xml".customer.account]
+attributes = ["CA_ID", "CA_TAX_ST"]
+fields = ["CA_B_ID", "CA_NAME"]

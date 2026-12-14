@@ -1,9 +1,17 @@
+import os
+import sys
+
 from pyspark.sql import SparkSession
 
 
 def create_spark_session(app_name: str, options) -> SparkSession:
 
-    master_val = "local[*]" if options.spark.use_all_cores else "local[4]" 
+    # Workers must run the same Python as the driver; default "python3" may
+    # resolve to a different minor version depending on how the app is launched
+    os.environ.setdefault("PYSPARK_PYTHON", sys.executable)
+    os.environ.setdefault("PYSPARK_DRIVER_PYTHON", sys.executable)
+
+    master_val = "local[*]" if options.spark.use_all_cores else "local[4]"
     builder = (
         SparkSession.builder
         .appName(app_name)

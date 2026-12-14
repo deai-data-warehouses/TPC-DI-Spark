@@ -12,6 +12,7 @@ dependencies = [
     "pyspark",
     "pydantic>=2.0",
     "dotenv>=0.9.9",
+    "pyarrow>=26.0.1",
 ]
 
 [project.scripts]

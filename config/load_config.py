@@ -25,7 +25,7 @@ import tomllib
 from pathlib import Path
 from typing import Optional
 
-from pydantic import BaseModel
+from pydantic import BaseModel, ConfigDict, Field
 
 class SparkConfig(BaseModel):
     use_all_cores: bool = False
@@ -73,6 +73,23 @@ class FinwireSchemaConfig(BaseModel):
 
 
 # ============================================================
+# XML Source Configuration
+# ============================================================
+
+class XmlSourceConfig(BaseModel):
+    """Configuration for a single XML source file.
+
+    Nested element descriptors (e.g. [xml_sources."CustomerMgmt.xml".customer.name])
+    are kept as extra attributes, accessible by element name; each holds
+    optional "attributes" / "fields" / "elements" lists.
+    """
+    model_config = ConfigDict(extra="allow")
+
+    root_element: str
+    record_element: str
+
+
+# ============================================================
 # Main Configuration Model
 # ============================================================
 
@@ -84,6 +101,7 @@ class Config(BaseModel):
     - source_files: Dict of file configurations
     - audit_schema: Audit schema column list
     - finwire_schemas: Dict of Finwire schema configurations
+    - xml_sources: Dict of XML source configurations
     """
 
     spark: SparkConfig
@@ -91,6 +109,7 @@ class Config(BaseModel):
     source_files: dict[str, SourceFileConfig]
     audit_schema: AuditSchemaConfig
     finwire_schemas: dict[str, FinwireSchemaConfig]
+    xml_sources: dict[str, XmlSourceConfig]
 
     @classmethod
     def load(cls, path: str | None = None) -> "Config":
