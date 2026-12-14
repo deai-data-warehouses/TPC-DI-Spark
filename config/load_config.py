@@ -16,9 +16,9 @@ Usage:
     print(cmp_schema.fields[0].name)  # "PTS"
     print(cmp_schema.fields[0].width)  # 15
 
-    # Access XML structure config
-    xml_cfg = settings.source_files["CustomerMgmt.xml"].structure
-    print(xml_cfg.record_tag)  # "Action"
+    # Access XML source structure config
+    xml_cfg = settings.xml_sources["CustomerMgmt.xml"]
+    print(xml_cfg.record_element)  # "Action"
 """
 
 import tomllib
@@ -31,6 +31,7 @@ class SparkConfig(BaseModel):
     use_all_cores: bool = False
     tune_memory_allocation: bool = True
     app_name: str = "TPCDI"
+    scale_factor: int = 3
 
 
 # ============================================================
