@@ -17,14 +17,14 @@ src/tpc_di_spark/historical_load/
         └── insert_industry.sql
 ```
 
-`run_historical_loader(spark)` (`historical_loader.py`) reads the two script directories from the environment (`HISTORICAL_LOAD_SCHEMA_SCRIPTS_PATH`, `HISTORICAL_LOAD_INSERT_SCRIPTS_PATH`) and calls each table's loader function. **Right now only `load_industry` is implemented** — it is the example to copy.
+`run_historical_loader(spark, settings)` (`historical_loader.py`) reads the two script directories from the environment (`HISTORICAL_LOAD_SCHEMA_SCRIPTS_PATH`, `HISTORICAL_LOAD_INSERT_SCRIPTS_PATH`) and calls each table's loader function. **Right now only `load_industry` is implemented** — it is the example to copy.
 
 ## Loader contract
 
-Each loader function executes **two SQL scripts**: first the schema script (creates the table), then the insert script (transforms and loads the data). Follow `load_industry.py`:
+Each loader function executes **two SQL scripts**: first the schema script (creates the table), then the insert script (transforms and loads the data). Follow `load_industry.py`. The `settings` argument is the project configuration object, passed down from the runner (`run.py`) through `run_historical_loader` — do not import it globally in the loader:
 
 ```python
-def load_<table>(spark: SparkSession, schema_path: str, insert_path: str) -> None:
+def load_<table>(spark: SparkSession, settings: dict, schema_path: str, insert_path: str) -> None:
     # 1. Create the table
     schema_file = Path(schema_path) / "create_<table>.sql"
     if not schema_file.is_file():
@@ -45,7 +45,7 @@ Naming conventions: `load_<table>()` in `loaders/load_<table>.py`, `create_<tabl
 1. **Write `sql/schema/create_<table>.sql`** — the `CREATE TABLE` DDL (see `create_industry.sql`; tables are Parquet-backed).
 2. **Write `sql/insert/insert_<table>.sql`** — the `INSERT INTO <table> ... SELECT ... FROM stg_...` statement. This is where the transformations belong: the `stg_` views expose every column as `STRING`, so cast types, rename columns and apply business rules here (see `insert_industry.sql` for the minimal case).
 3. **Implement `loaders/load_<table>.py`** — copy the contract above.
-4. **Register it** — add the call to `run_historical_loader()` in `historical_loader.py`, next to `load_industry`.
+4. **Register it** — add the call to `run_historical_loader()` in `historical_loader.py`, next to `load_industry`, passing `settings=settings` like the existing call.
 
 ## Notes
 
