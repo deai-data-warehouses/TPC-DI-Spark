@@ -1,7 +1,7 @@
 [project]
 name = "tpc-di-spark"
 version = "0.1.0"
-description = "Add your description here"
+description = "Spark implementation of the TPC-DI benchmark"
 readme = "README.md"
 authors = [
     { name = "guillem-samper", email = "gsamper2@gmail.com" }
@@ -11,12 +11,9 @@ dependencies = [
     "pandas>=3.1.1",
     "pyspark",
     "pydantic>=2.0",
-    "dotenv>=0.9.9",
+    "python-dotenv>=1.0",
     "pyarrow>=26.0.1",
 ]
-
-[project.scripts]
-tpc-di-spark = "tpc_di_spark:main"
 
 [build-system]
 requires = ["uv_build>=0.12.17,<0.13.0"]

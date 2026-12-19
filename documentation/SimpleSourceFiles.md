@@ -16,7 +16,7 @@ For every entry in `source_files` in `config/config.toml`, `load_simple_files()`
 2. If the file does not exist, logs a **warning** and skips it (e.g. `Account.txt` is configured but absent from Batch 1).
 3. Reads the file with `spark.read.csv` using the configured `separator` (`|` for `.txt`, `,` for `.csv`) and `header=false`.
 4. Renames the raw `_c0.._cN` columns to the configured `columns` list (`.toDF(*cfg.columns)`).
-5. Registers a temporary view named **filename without extension**: `Trade.txt` → `Trade`, `HR.csv` → `HR`.
+5. Registers a temporary view named **`stg_` + filename without extension**: `Trade.txt` → `stg_Trade`, `HR.csv` → `stg_HR`.
 
 All columns are exposed as `STRING`.
 
@@ -24,25 +24,25 @@ All columns are exposed as `STRING`.
 
 | Temporary view | Source file | Separator | Columns |
 |---|---|---|---:|
-| `Account` | `Account.txt` | `\|` | 8 |
-| `CashTransaction` | `CashTransaction.txt` | `\|` | 4 |
-| `DailyMarket` | `DailyMarket.txt` | `\|` | 6 |
-| `Date` | `Date.txt` | `\|` | 18 |
-| `HoldingHistory` | `HoldingHistory.txt` | `\|` | 4 |
-| `Industry` | `Industry.txt` | `\|` | 3 |
-| `StatusType` | `StatusType.txt` | `\|` | 2 |
-| `TaxRate` | `TaxRate.txt` | `\|` | 3 |
-| `Time` | `Time.txt` | `\|` | 10 |
-| `TradeHistory` | `TradeHistory.txt` | `\|` | 3 |
-| `Trade` | `Trade.txt` | `\|` | 14 |
-| `TradeType` | `TradeType.txt` | `\|` | 4 |
-| `WatchHistory` | `WatchHistory.txt` | `\|` | 4 |
-| `HR` | `HR.csv` | `,` | 9 |
-| `Prospect` | `Prospect.csv` | `,` | 23 |
+| `stg_Account` | `Account.txt` | `\|` | 8 |
+| `stg_CashTransaction` | `CashTransaction.txt` | `\|` | 4 |
+| `stg_DailyMarket` | `DailyMarket.txt` | `\|` | 6 |
+| `stg_Date` | `Date.txt` | `\|` | 18 |
+| `stg_HoldingHistory` | `HoldingHistory.txt` | `\|` | 4 |
+| `stg_Industry` | `Industry.txt` | `\|` | 3 |
+| `stg_StatusType` | `StatusType.txt` | `\|` | 2 |
+| `stg_TaxRate` | `TaxRate.txt` | `\|` | 3 |
+| `stg_Time` | `Time.txt` | `\|` | 10 |
+| `stg_TradeHistory` | `TradeHistory.txt` | `\|` | 3 |
+| `stg_Trade` | `Trade.txt` | `\|` | 14 |
+| `stg_TradeType` | `TradeType.txt` | `\|` | 4 |
+| `stg_WatchHistory` | `WatchHistory.txt` | `\|` | 4 |
+| `stg_HR` | `HR.csv` | `,` | 9 |
+| `stg_Prospect` | `Prospect.csv` | `,` | 22 |
 
 ## 4. View schemas
 
-### `Account` — `Account.txt`
+### `stg_Account` — `Account.txt`
 
 | Column | Description |
 |---|---|
@@ -53,29 +53,29 @@ All columns are exposed as `STRING`.
 | `CA_C_ID` | Customer identifier. |
 | `CA_NAME` | Account name. |
 | `CA_TAX_ST` | Account tax status. |
-| `CA_ST_ID` | Account status (FK to `StatusType`). |
+| `CA_ST_ID` | Account status (FK to `stg_StatusType`). |
 
-### `CashTransaction` — `CashTransaction.txt`
+### `stg_CashTransaction` — `CashTransaction.txt`
 
 | Column | Description |
 |---|---|
-| `CT_CA_ID` | Account identifier (FK to `Account`). |
+| `CT_CA_ID` | Account identifier (FK to `stg_Account`). |
 | `CT_DTS` | Transaction timestamp. |
 | `CT_AMT` | Transaction amount. |
 | `CT_NAME` | Transaction name. |
 
-### `DailyMarket` — `DailyMarket.txt`
+### `stg_DailyMarket` — `DailyMarket.txt`
 
 | Column | Description |
 |---|---|
-| `DM_DATE` | Date (FK to `Date`). |
+| `DM_DATE` | Date (FK to `stg_Date`). |
 | `DM_S_SYMB` | Security symbol. |
 | `DM_CLOSE` | Closing price. |
 | `DM_HIGH` | Highest price of the day. |
 | `DM_LOW` | Lowest price of the day. |
 | `DM_VOL` | Traded volume. |
 
-### `Date` — `Date.txt` (date dimension source)
+### `stg_Date` — `Date.txt` (date dimension source)
 
 | Column | Description |
 |---|---|
@@ -91,16 +91,16 @@ All columns are exposed as `STRING`.
 | `FiscalQtrID` / `FiscalQtrDesc` | Fiscal quarter. |
 | `HolidayFlag` | Holiday indicator. |
 
-### `HoldingHistory` — `HoldingHistory.txt`
+### `stg_HoldingHistory` — `HoldingHistory.txt`
 
 | Column | Description |
 |---|---|
 | `HH_H_T_ID` | Holding history identifier. |
-| `HH_T_ID` | Trade identifier (FK to `Trade`). |
+| `HH_T_ID` | Trade identifier (FK to `stg_Trade`). |
 | `HH_BEFORE_QTY` | Quantity before the trade. |
 | `HH_AFTER_QTY` | Quantity after the trade. |
 
-### `Industry` — `Industry.txt`
+### `stg_Industry` — `Industry.txt`
 
 | Column | Description |
 |---|---|
@@ -108,14 +108,14 @@ All columns are exposed as `STRING`.
 | `IN_NAME` | Industry name. |
 | `IN_SC_ID` | Industry sector identifier. |
 
-### `StatusType` — `StatusType.txt`
+### `stg_StatusType` — `StatusType.txt`
 
 | Column | Description |
 |---|---|
 | `ST_ID` | Status identifier. |
 | `ST_NAME` | Status name. |
 
-### `TaxRate` — `TaxRate.txt`
+### `stg_TaxRate` — `TaxRate.txt`
 
 | Column | Description |
 |---|---|
@@ -123,7 +123,7 @@ All columns are exposed as `STRING`.
 | `TX_NAME` | Tax rate name. |
 | `TX_RATE` | Tax rate value. |
 
-### `Time` — `Time.txt` (time dimension source)
+### `stg_Time` — `Time.txt` (time dimension source)
 
 | Column | Description |
 |---|---|
@@ -135,34 +135,34 @@ All columns are exposed as `STRING`.
 | `MarketHoursFlag` | Market-hours indicator. |
 | `OfficeHoursFlag` | Office-hours indicator. |
 
-### `TradeHistory` — `TradeHistory.txt`
+### `stg_TradeHistory` — `TradeHistory.txt`
 
 | Column | Description |
 |---|---|
-| `TH_T_ID` | Trade identifier (FK to `Trade`). |
+| `TH_T_ID` | Trade identifier (FK to `stg_Trade`). |
 | `TH_DTS` | Timestamp of the status change. |
-| `TH_ST_ID` | Status identifier (FK to `StatusType`). |
+| `TH_ST_ID` | Status identifier (FK to `stg_StatusType`). |
 
-### `Trade` — `Trade.txt`
+### `stg_Trade` — `Trade.txt`
 
 | Column | Description |
 |---|---|
 | `T_ID` | Trade identifier. |
 | `T_DTS` | Trade timestamp. |
-| `T_ST_ID` | Trade status (FK to `StatusType`). |
-| `T_TT_ID` | Trade type (FK to `TradeType`). |
+| `T_ST_ID` | Trade status (FK to `stg_StatusType`). |
+| `T_TT_ID` | Trade type (FK to `stg_TradeType`). |
 | `T_IS_CASH` | Cash/margin indicator. |
 | `T_S_SYMB` | Security symbol. |
 | `T_QTY` | Traded quantity. |
 | `T_BID_PRICE` | Bid price. |
-| `T_CA_ID` | Account identifier (FK to `Account`). |
+| `T_CA_ID` | Account identifier (FK to `stg_Account`). |
 | `T_EXEC_NAME` | Execution name. |
 | `T_TRADE_PRICE` | Trade price. |
 | `T_CHRG` | Charge. |
 | `T_COMM` | Commission. |
 | `T_TAX` | Tax. |
 
-### `TradeType` — `TradeType.txt`
+### `stg_TradeType` — `TradeType.txt`
 
 | Column | Description |
 |---|---|
@@ -171,7 +171,7 @@ All columns are exposed as `STRING`.
 | `TT_IS_SELL` | Sell indicator. |
 | `TT_IS_MRKT` | Market-order indicator. |
 
-### `WatchHistory` — `WatchHistory.txt`
+### `stg_WatchHistory` — `WatchHistory.txt`
 
 | Column | Description |
 |---|---|
@@ -180,11 +180,11 @@ All columns are exposed as `STRING`.
 | `W_DTS` | Timestamp when added to the watchlist. |
 | `W_ACTION` | Action (`ADD`/`REMOVE`). |
 
-### `HR` — `HR.csv` (human resources)
+### `stg_HR` — `HR.csv` (human resources)
 
 `EmployeeID, ManagerID, EmployeeFirstName, EmployeeLastName, EmployeeMI, EmployeeJobCode, EmployeeBranch, EmployeeOffice, EmployeePhone`
 
-### `Prospect` — `Prospect.csv`
+### `stg_Prospect` — `Prospect.csv`
 
 `AgencyID, LastName, FirstName, MiddleInitial, Gender, AddressLine1, AddressLine2, PostalCode, City, State, Country, Phone, Income, NumberCars, NumberChildren, MaritalStatus, Age, CreditRating, OwnOrRentFlag, Employer, NumberCreditCards, NetWorth`
 
@@ -194,19 +194,19 @@ The views live only in the Spark session that ran the loader. Query them with SQ
 
 ```sql
 SELECT T_ID, T_DTS, T_S_SYMB, T_QTY, T_TRADE_PRICE
-FROM Trade
+FROM stg_Trade
 WHERE T_ST_ID = 'SB';
 ```
 
 ```sql
 SELECT th.TH_T_ID, th.TH_DTS, st.ST_NAME
-FROM TradeHistory th
-JOIN StatusType st ON th.TH_ST_ID = st.ST_ID;
+FROM stg_TradeHistory th
+JOIN stg_StatusType st ON th.TH_ST_ID = st.ST_ID;
 ```
 
 ```sql
 SELECT p.AgencyID, p.LastName, p.FirstName, p.CreditRating, p.NetWorth
-FROM Prospect p
+FROM stg_Prospect p
 WHERE p.CreditRating = 'AAA';
 ```
 

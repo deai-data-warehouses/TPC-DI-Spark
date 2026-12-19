@@ -27,6 +27,9 @@ from typing import Optional
 
 from pydantic import BaseModel, ConfigDict, Field
 
+class RunConfig(BaseModel):
+    debugging: bool = Field(default=False, description="Enable debugging mode")
+
 class SparkConfig(BaseModel):
     use_all_cores: bool = False
     tune_memory_allocation: bool = True
@@ -104,7 +107,7 @@ class Config(BaseModel):
     - finwire_schemas: Dict of Finwire schema configurations
     - xml_sources: Dict of XML source configurations
     """
-
+    run: RunConfig
     spark: SparkConfig
 
     source_files: dict[str, SourceFileConfig]

@@ -2,7 +2,7 @@
 
 ## 1. Overview
 
-The `CustomerMgmt.xml` source file is parsed and registered as a Spark temporary view named **`customermgmt`**.
+The `CustomerMgmt.xml` source file is parsed and registered as a Spark temporary view named **`stg_customermgmt`**.
 
 This view preserves the original hierarchical structure of the XML document. It is not flattened during ingestion, and no business transformations are applied at this stage.
 
@@ -136,7 +136,7 @@ SELECT
     Customer.Name.C_L_NAME,
     Customer.Address.C_CITY,
     Customer.ContactInfo.C_PRIM_EMAIL
-FROM customermgmt;
+FROM stg_customermgmt;
 ```
 
 Example – retrieving individual account records:
@@ -150,7 +150,7 @@ SELECT
     acc.CA_B_ID,
     acc.CA_NAME,
     acc.CA_TAX_ST
-FROM customermgmt cm
+FROM stg_customermgmt cm
 LATERAL VIEW EXPLODE(cm.Customer.Account) exploded_accounts AS acc;
 ```
 
@@ -158,9 +158,9 @@ The second query produces one row per account contained in the original action. 
 
 ## 6. Responsibilities of the Transformation Layer
 
-The `customermgmt` view is the raw, structured source input for the following transformations:
+The `stg_customermgmt` view is the raw, structured source input for the following transformations:
 
-- **DimCustomer:** Extract customer attributes, interpret customer-related actions, perform lookups against reference data (e.g. `TaxRate`), and implement the required history-tracking logic.
+- **DimCustomer:** Extract customer attributes, interpret customer-related actions, perform lookups against reference data (e.g. `stg_TaxRate`), and implement the required history-tracking logic.
 - **DimAccount:** Extract account information, interpret account-related actions, resolve broker and customer surrogate keys, and implement the required history-tracking logic.
 
-The transformation modules should use the original `customermgmt` view as their input. The ingestion layer should not modify its structure or apply business rules.
+The transformation modules should use the original `stg_customermgmt` view as their input. The ingestion layer should not modify its structure or apply business rules.

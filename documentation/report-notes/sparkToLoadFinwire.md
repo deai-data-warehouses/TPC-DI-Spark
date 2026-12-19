@@ -64,7 +64,7 @@ persist(MEMORY_AND_DISK)
    DataFrame            DataFrame           DataFrame
         |                  |                  |
         v                  v                  v
- finwire_cmp          finwire_sec         finwire_fin
+ stg_finwire_cmp          stg_finwire_sec         stg_finwire_fin
 ```
 
 ## 3. Source-file discovery
@@ -359,7 +359,7 @@ Using explicit schemas also avoids relying on automatic schema inference.
 Inside `load_finwire_files()`:
 
 ```python
-view_name = f"finwire_{record_type.lower()}"
+view_name = f"stg_finwire_{record_type.lower()}"
 
 df.createOrReplaceTempView(view_name)
 ```
@@ -372,9 +372,9 @@ The resulting views are:
 
 | Record type | Temporary view |
 |---|---|
-| CMP | `finwire_cmp` |
-| SEC | `finwire_sec` |
-| FIN | `finwire_fin` |
+| CMP | `stg_finwire_cmp` |
+| SEC | `stg_finwire_sec` |
+| FIN | `stg_finwire_fin` |
 
 These views allow downstream ETL transformations to access the source data using Spark SQL.
 
@@ -385,7 +385,7 @@ SELECT
     PTS,
     CompanyName,
     CIK
-FROM finwire_cmp;
+FROM stg_finwire_cmp;
 ```
 
 The views are temporary and associated with the Spark session. They are not persistent warehouse tables.
@@ -400,9 +400,9 @@ The resulting record counts were:
 
 | Temporary view | Number of records |
 |---|---:|
-| `finwire_cmp` | 1,500 |
-| `finwire_sec` | 2,400 |
-| `finwire_fin` | 98,576 |
+| `stg_finwire_cmp` | 1,500 |
+| `stg_finwire_sec` | 2,400 |
+| `stg_finwire_fin` | 98,576 |
 | **Total** | **102,476** |
 
 The validation checks also reported:

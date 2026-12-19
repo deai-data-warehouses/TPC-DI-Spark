@@ -2,6 +2,8 @@
 
 This directory contains the centralized documentation for the TPC-DI-Spark project.
 
+Per-source documentation and the historical-load guide live in [../documentation/](../documentation/). See the [project README](../README.md) for the full documentation index.
+
 ## Documentation Files
 
 | # | File | Description |
@@ -20,20 +22,21 @@ This directory contains the centralized documentation for the TPC-DI-Spark proje
 
 ```
 TPC-DI-Spark/
-├── config/                  # Configuration files
-│   ├── __init__.py         # Package initialization
-│   ├── config.toml         # Schema definitions
-│   └── load_config.py      # Pydantic models and loader
-├── docs/                   # Documentation (this directory)
-│   ├── README.md           # This file
-│   ├── 1.SetUp.md          # Setup guide
-│   ├── 2.ConfigUsage.md    # Configuration usage
-│   └── 3.SourceFilesConfiguration.md  # Schema details
-├── notebooks/              # Jupyter notebooks
-├── src/                    # Source code
-├── data/                   # Data files
-├── pyproject.toml          # Project configuration
-└── .python-version         # Python version requirement
+├── config/                  # config.toml (source schemas) + Pydantic loader
+├── docker/digen/            # TPC-DI data generator (Docker)
+├── docs/                    # Guides (this directory): setup, config, source schemas
+├── documentation/           # Per-source docs + historical load guide
+├── notebooks/               # Jupyter notebooks
+├── src/tpc_di_spark/
+│   ├── runner/              # Entry point (run.py) + warehouse reset
+│   ├── load_source/         # Source files -> stg_ temporary views
+│   ├── historical_load/     # Warehouse tables: loaders/ + sql/ scripts
+│   ├── incremental_update/  # Stub — not implemented yet
+│   ├── spark_session.py     # Spark session configuration
+│   └── logging_config.py    # Logging setup
+├── data/                    # Generated source data (gitignored)
+├── pyproject.toml           # Project configuration
+└── .python-version          # Python version requirement
 ```
 
 ## How to Use the Configuration

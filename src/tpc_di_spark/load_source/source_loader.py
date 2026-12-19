@@ -2,20 +2,16 @@ import logging
 import os
 from pathlib import Path
 
-from dotenv import load_dotenv
 from pyspark.sql import SparkSession
 
-from config.load_config import settings
 from src.tpc_di_spark.load_source.simple_files_loader import load_simple_files
 from src.tpc_di_spark.load_source.xml_loader import (
     _parse_customer_mgmt_xml,
     get_customer_mgmt_schema,
 )
 from src.tpc_di_spark.load_source.finwire_loader import load_finwire_files
-from src.tpc_di_spark.spark_session import create_spark_session
 
 logger = logging.getLogger(__name__)
-load_dotenv()
 
 
 def load_xml_files(spark: SparkSession, settings):
@@ -44,7 +40,7 @@ def load_xml_files(spark: SparkSession, settings):
 
             df = spark.createDataFrame(records, schema=schema)
 
-            view_name = file_path.stem.lower()
+            view_name = "stg_" + file_path.stem.lower()
             df.createOrReplaceTempView(view_name)
 
             logger.info(
@@ -60,13 +56,7 @@ def load_xml_files(spark: SparkSession, settings):
     logger.info("========== Finished Historical load of XML source files ==========")
 
 
-def source_loader():
-
-    logger.info("Creating Spark session: %s", settings.spark.app_name)
-
-    spark = create_spark_session(app_name=settings.spark.app_name, options=settings)
-
-    logger.info("Spark session created successfully: %s", settings.spark.app_name)
+def source_loader(spark, settings):
 
     load_simple_files(spark=spark, settings=settings)
 
@@ -77,11 +67,3 @@ def source_loader():
     logger.info("========== Source loading finished ==========")
 
     return spark
-
-if __name__ == "__main__":
-    logging.basicConfig(
-        level=logging.INFO,
-        format="%(asctime)s %(levelname)s %(name)s: %(message)s",
-    )
-    spark = source_loader()
-    spark.stop()
