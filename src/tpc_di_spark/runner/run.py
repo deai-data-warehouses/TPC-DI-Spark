@@ -43,7 +43,7 @@ def run():
         source_loader(spark=spark, settings=settings)
 
         # 4. Execute Historical Load.
-        run_historical_loader(spark=spark)
+        run_historical_loader(spark=spark, settings=settings)
 
         # 5. Execute Incremental Update.
         # TODO: actually implement the incremental update logic in run_incremental_update()

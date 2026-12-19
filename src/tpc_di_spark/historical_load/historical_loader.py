@@ -19,7 +19,7 @@ def _check_path_exists(name: str, path: str) -> None:
         raise ValueError(f"{name} is not set")
 
 
-def run_historical_loader(spark: SparkSession) -> None:
+def run_historical_loader(spark: SparkSession, settings: dict) -> None:
     """Function to load all historical data into the Data Warehouse.
     It calls each individual loader function for each reference table and fact table.
 
@@ -34,6 +34,8 @@ def run_historical_loader(spark: SparkSession) -> None:
     insert_path = os.getenv("HISTORICAL_LOAD_INSERT_SCRIPTS_PATH")
     _check_path_exists("HISTORICAL_LOAD_INSERT_SCRIPTS_PATH", insert_path)
 
-    load_industry(spark=spark, schema_path=schema_path, insert_path=insert_path)
+    load_industry(
+        spark=spark, settings=settings, schema_path=schema_path, insert_path=insert_path
+    )
 
     logger.info("========== Completed Historical load of reference tables ==========")
