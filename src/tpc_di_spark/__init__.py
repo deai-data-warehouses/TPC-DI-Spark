@@ -1,2 +1,1 @@
-def main() -> None:
-    print("Hello from tpc-di-spark!")
+"""TPC-DI Spark package."""

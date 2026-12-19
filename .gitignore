@@ -1,7 +1,6 @@
 # ============================================================
 # Python Project Template
 # ============================================================
-notebooks/
 
 # Byte-compiled / optimized / DLL files
 __pycache__/
@@ -74,6 +73,7 @@ Thumbs.db
 # TPC-DI-Spark specific ignores
 Tools/
 data/
+spark-warehouse/
 
 # UV
-uv.lock
+# uv.lock

@@ -2,16 +2,12 @@ import logging
 import os
 from pathlib import Path
 
-from dotenv import load_dotenv
 from pyspark.sql import SparkSession
 
-from config.load_config import settings
-
 logger = logging.getLogger(__name__)
-load_dotenv()
 
 
-def _loader_helper(spark: SparkSession, source_file_name: str):
+def _loader_helper(spark: SparkSession, source_file_name: str, settings):
 
     file_path = Path(os.getenv("HISTORICAL_LOAD_SOURCE_FILES_PATH")) / source_file_name
 
@@ -40,7 +36,7 @@ def _loader_helper(spark: SparkSession, source_file_name: str):
     )
 
     # Create a Temporary View to access it with SQL at another point of the session
-    view_name = source_file_name.rsplit(".", 1)[0]
+    view_name = "stg_" + source_file_name.rsplit(".", 1)[0]
     df.createOrReplaceTempView(view_name)
 
     logger.info("Loaded source file as Temporary View: %s", view_name)
@@ -57,6 +53,6 @@ def load_simple_files(spark: SparkSession, settings: dict):
         return
 
     for source_file_name in list(settings.source_files.keys()):
-        _loader_helper(spark=spark, source_file_name=source_file_name)
+        _loader_helper(spark=spark, source_file_name=source_file_name, settings=settings)
 
     logger.info("========== Finished Historical load of simple source files ==========")

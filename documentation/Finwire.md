@@ -39,15 +39,15 @@ FINWIRE contains three record types, identified by the `RecType` field:
 
 | Record type | Description | Resulting temporary view |
 |---|---|---|
-| CMP | Company information | `finwire_cmp` |
-| SEC | Security information | `finwire_sec` |
-| FIN | Financial information | `finwire_fin` |
+| CMP | Company information | `stg_finwire_cmp` |
+| SEC | Security information | `stg_finwire_sec` |
+| FIN | Financial information | `stg_finwire_fin` |
 
 The record type is located at character positions 16–18 of each source line. In Python's zero-based indexing, this corresponds to `line[15:18]`.
 
 The three record types are parsed independently using their corresponding field definitions from the TOML configuration.
 
-## 4. Temporary view: `finwire_cmp`
+## 4. Temporary view: `stg_finwire_cmp`
 
 ### Purpose
 
@@ -94,11 +94,11 @@ SELECT
     IndustryID,
     FoundingDate,
     Country
-FROM finwire_cmp
+FROM stg_finwire_cmp
 LIMIT 10;
 ```
 
-## 5. Temporary view: `finwire_sec`
+## 5. Temporary view: `stg_finwire_sec`
 
 ### Purpose
 
@@ -149,11 +149,11 @@ SELECT
     Name,
     ExID,
     CoNameOrCIK
-FROM finwire_sec
+FROM stg_finwire_sec
 LIMIT 10;
 ```
 
-## 6. Temporary view: `finwire_fin`
+## 6. Temporary view: `stg_finwire_fin`
 
 ### Purpose
 
@@ -208,7 +208,7 @@ SELECT
     Assets,
     Liabilities,
     CoNameOrCIK
-FROM finwire_fin
+FROM stg_finwire_fin
 LIMIT 10;
 ```
 
@@ -224,7 +224,7 @@ The following diagram illustrates the intended downstream use of the temporary v
              +-------------+-------------+
              |             |             |
              v             v             v
-        finwire_cmp   finwire_sec   finwire_fin
+        stg_finwire_cmp   stg_finwire_sec   stg_finwire_fin
              |             |             |
              v             |             |
          DimCompany        |             |

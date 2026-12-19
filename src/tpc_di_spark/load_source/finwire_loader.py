@@ -1,17 +1,12 @@
-
 import logging
 import os
 from pathlib import Path
 
-from dotenv import load_dotenv
 from pyspark import StorageLevel
 from pyspark.sql import SparkSession
 from pyspark.sql.types import StructType, StructField, StringType
 
-from config.load_config import settings
-
 logger = logging.getLogger(__name__)
-load_dotenv()
 
 FINWIRE_PREFIX = "FINWIRE"
 RECORD_TYPE_SLICE = slice(15, 18)
@@ -157,7 +152,7 @@ def load_finwire_files(spark: SparkSession, settings: dict):
         df = spark.createDataFrame(records, schema=schema)
 
         # 7. Register temporary view.
-        view_name = f"finwire_{record_type.lower()}"
+        view_name = f"stg_finwire_{record_type.lower()}"
 
         df.createOrReplaceTempView(view_name)
 

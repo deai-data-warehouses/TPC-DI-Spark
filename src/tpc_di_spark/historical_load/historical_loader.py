@@ -1,0 +1,39 @@
+import logging
+import os
+
+from pyspark.sql import SparkSession
+
+from src.tpc_di_spark.historical_load.loaders.load_industry import load_industry
+
+logger = logging.getLogger(__name__)
+
+
+def _check_path_exists(name: str, path: str) -> None:
+    """Check that a required environment variable is set.
+
+    Raises:
+        ValueError: If the environment variable is not set or empty.
+    """
+
+    if not path:
+        raise ValueError(f"{name} is not set")
+
+
+def run_historical_loader(spark: SparkSession) -> None:
+    """Function to load all historical data into the Data Warehouse.
+    It calls each individual loader function for each reference table and fact table.
+
+    Args:
+        spark (SparkSession): The Spark session of the TPCDI.
+    """
+
+    logger.info("========== Starting Historical load of reference tables ==========")
+
+    schema_path = os.getenv("HISTORICAL_LOAD_SCHEMA_SCRIPTS_PATH")
+    _check_path_exists("HISTORICAL_LOAD_SCHEMA_SCRIPTS_PATH", schema_path)
+    insert_path = os.getenv("HISTORICAL_LOAD_INSERT_SCRIPTS_PATH")
+    _check_path_exists("HISTORICAL_LOAD_INSERT_SCRIPTS_PATH", insert_path)
+
+    load_industry(spark=spark, schema_path=schema_path, insert_path=insert_path)
+
+    logger.info("========== Completed Historical load of reference tables ==========")
