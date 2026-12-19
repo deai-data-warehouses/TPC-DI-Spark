@@ -16,6 +16,6 @@ CREATE TABLE IF NOT EXISTS DimDate (
     FiscalYearDesc STRING NOT NULL,
     FiscalQtrID INT NOT NULL,
     FiscalQtrDesc STRING NOT NULL,
-    HolidayFlag BOOLEAN NOT NULL
+    HolidayFlag BOOLEAN
 )
 USING PARQUET;

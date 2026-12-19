@@ -23,15 +23,16 @@ def _get_child(element, name):
 
 
 def _get_text(element, name):
-    """Get the text of a child element, returning None if missing or empty."""
+    """Get the text of a child element: None if missing, '' if present but empty."""
     child = _get_child(element, name)
 
-    if child is None or child.text is None:
+    if child is None:
         return None
 
-    value = child.text.strip()
+    if child.text is None:
+        return ""
 
-    return value if value else None
+    return child.text.strip()
 
 
 def _parse_customer(customer):

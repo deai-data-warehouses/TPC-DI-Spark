@@ -15,6 +15,17 @@ EXPECTED_COLUMNS = [
     "OfficeHoursFlag",
 ]
 
+NOT_NULL_COLUMNS = [
+    "SK_TimeID",
+    "TimeValue",
+    "HourID",
+    "HourDesc",
+    "MinuteID",
+    "MinuteDesc",
+    "SecondID",
+    "SecondDesc",
+]
+
 
 def load_dimtime(
     spark: SparkSession, settings, schema_path: str, insert_path: str

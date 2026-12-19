@@ -7,7 +7,7 @@ CREATE TABLE IF NOT EXISTS DimTime (
     MinuteDesc STRING NOT NULL,
     SecondID INT NOT NULL,
     SecondDesc STRING NOT NULL,
-    MarketHoursFlag BOOLEAN NOT NULL,
-    OfficeHoursFlag BOOLEAN NOT NULL
+    MarketHoursFlag BOOLEAN,
+    OfficeHoursFlag BOOLEAN
 )
 USING PARQUET;
