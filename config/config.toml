@@ -31,6 +31,13 @@ columns = [
     "CA_ST_ID",
 ]
 
+[source_files."BatchDate.txt"]
+separator = "|"
+header = false
+columns = [
+    "BatchDate",
+]
+
 [source_files."CashTransaction.txt"]
 separator = "|"
 header = false
