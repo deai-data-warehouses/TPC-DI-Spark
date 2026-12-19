@@ -6,14 +6,71 @@ from pyspark.sql import SparkSession
 logger = logging.getLogger(__name__)
 
 
+def _split_sql_statements(sql_query: str) -> list[str]:
+    """Split a SQL script on semicolons, ignoring semicolons in comments and strings."""
+    statements: list[str] = []
+    current: list[str] = []
+    in_single_quote = False
+    in_line_comment = False
+    i = 0
+    length = len(sql_query)
+
+    while i < length:
+        ch = sql_query[i]
+        nxt = sql_query[i + 1] if i + 1 < length else ""
+
+        if in_line_comment:
+            if ch == "\n":
+                in_line_comment = False
+            current.append(ch)
+        elif in_single_quote:
+            current.append(ch)
+            if ch == "'":
+                if nxt == "'":
+                    current.append(nxt)
+                    i += 1
+                else:
+                    in_single_quote = False
+        else:
+            if ch == "-" and nxt == "-":
+                in_line_comment = True
+                current.append(ch)
+                current.append(nxt)
+                i += 1
+            elif ch == "'":
+                in_single_quote = True
+                current.append(ch)
+            elif ch == ";":
+                stmt = "".join(current).strip()
+                if any(
+                    line.strip() and not line.strip().startswith("--")
+                    for line in stmt.splitlines()
+                ):
+                    statements.append(stmt)
+                current = []
+            else:
+                current.append(ch)
+        i += 1
+
+    trailing = "".join(current).strip()
+    if any(
+        line.strip() and not line.strip().startswith("--")
+        for line in trailing.splitlines()
+    ):
+        statements.append(trailing)
+
+    return statements
+
+
 def execute_sql_file(spark: SparkSession, sql_path: Path) -> None:
-    """Read and execute a SQL script."""
+    """Read and execute one or more semicolon-separated SQL statements from a file."""
 
     if not sql_path.is_file():
         raise FileNotFoundError(f"SQL script not found: {sql_path}")
 
     sql_query = sql_path.read_text(encoding="utf-8")
-    spark.sql(sql_query)
+    for statement in _split_sql_statements(sql_query):
+        spark.sql(statement)
 
 
 def validate_table(

@@ -4,8 +4,10 @@ import os
 from pyspark.sql import SparkSession
 
 from src.tpc_di_spark.historical_load.loaders.load_dimbroker import load_dimbroker
+from src.tpc_di_spark.historical_load.loaders.load_dimcompany import load_dimcompany
 from src.tpc_di_spark.historical_load.loaders.load_dimcustomer import load_dimcustomer
 from src.tpc_di_spark.historical_load.loaders.load_dimdate import load_dimdate
+from src.tpc_di_spark.historical_load.loaders.load_dimessages import load_dimessages
 from src.tpc_di_spark.historical_load.loaders.load_dimtime import load_dimtime
 from src.tpc_di_spark.historical_load.loaders.load_industry import load_industry
 from src.tpc_di_spark.historical_load.loaders.load_prospect import load_prospect
@@ -42,6 +44,9 @@ def run_historical_loader(spark: SparkSession, settings: dict) -> None:
     insert_path = os.getenv("HISTORICAL_LOAD_INSERT_SCRIPTS_PATH")
     _check_path_exists("HISTORICAL_LOAD_INSERT_SCRIPTS_PATH", insert_path)
 
+    load_dimessages(
+        spark=spark, settings=settings, schema_path=schema_path, insert_path=insert_path
+    )
     load_industry(
         spark=spark, settings=settings, schema_path=schema_path, insert_path=insert_path
     )
@@ -61,6 +66,9 @@ def run_historical_loader(spark: SparkSession, settings: dict) -> None:
         spark=spark, settings=settings, schema_path=schema_path, insert_path=insert_path
     )
     load_dimbroker(
+        spark=spark, settings=settings, schema_path=schema_path, insert_path=insert_path
+    )
+    load_dimcompany(
         spark=spark, settings=settings, schema_path=schema_path, insert_path=insert_path
     )
     load_dimcustomer(
