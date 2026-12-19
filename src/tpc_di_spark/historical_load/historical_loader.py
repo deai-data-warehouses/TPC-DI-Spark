@@ -3,7 +3,12 @@ import os
 
 from pyspark.sql import SparkSession
 
+from src.tpc_di_spark.historical_load.loaders.load_dimdate import load_dimdate
+from src.tpc_di_spark.historical_load.loaders.load_dimtime import load_dimtime
 from src.tpc_di_spark.historical_load.loaders.load_industry import load_industry
+from src.tpc_di_spark.historical_load.loaders.load_statustype import load_statustype
+from src.tpc_di_spark.historical_load.loaders.load_taxrate import load_taxrate
+from src.tpc_di_spark.historical_load.loaders.load_tradetype import load_tradetype
 
 logger = logging.getLogger(__name__)
 
@@ -35,6 +40,21 @@ def run_historical_loader(spark: SparkSession, settings: dict) -> None:
     _check_path_exists("HISTORICAL_LOAD_INSERT_SCRIPTS_PATH", insert_path)
 
     load_industry(
+        spark=spark, settings=settings, schema_path=schema_path, insert_path=insert_path
+    )
+    load_statustype(
+        spark=spark, settings=settings, schema_path=schema_path, insert_path=insert_path
+    )
+    load_taxrate(
+        spark=spark, settings=settings, schema_path=schema_path, insert_path=insert_path
+    )
+    load_tradetype(
+        spark=spark, settings=settings, schema_path=schema_path, insert_path=insert_path
+    )
+    load_dimdate(
+        spark=spark, settings=settings, schema_path=schema_path, insert_path=insert_path
+    )
+    load_dimtime(
         spark=spark, settings=settings, schema_path=schema_path, insert_path=insert_path
     )
 

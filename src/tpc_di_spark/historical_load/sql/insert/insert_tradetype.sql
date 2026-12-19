@@ -1,0 +1,12 @@
+INSERT INTO TradeType (
+    TT_ID,
+    TT_NAME,
+    TT_IS_SELL,
+    TT_IS_MRKT
+)
+SELECT
+    TT_ID,
+    TT_NAME,
+    CAST(TT_IS_SELL AS BOOLEAN),
+    CAST(TT_IS_MRKT AS BOOLEAN)
+FROM stg_TradeType;
