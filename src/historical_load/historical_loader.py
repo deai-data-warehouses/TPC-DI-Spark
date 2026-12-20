@@ -10,6 +10,7 @@ from src.historical_load.loaders.load_dimdate import load_dimdate
 from src.historical_load.loaders.load_dimessages import load_dimessages
 from src.historical_load.loaders.load_dimsecurity import load_dimsecurity
 from src.historical_load.loaders.load_dimtime import load_dimtime
+from src.historical_load.loaders.load_factmarkethistory import load_factmarkethistory
 from src.historical_load.loaders.load_financial import load_financial
 from src.historical_load.loaders.load_industry import load_industry
 from src.historical_load.loaders.load_prospect import load_prospect
@@ -83,6 +84,9 @@ def run_historical_loader(spark: SparkSession, settings: dict) -> None:
         spark=spark, settings=settings, schema_path=schema_path, insert_path=insert_path
     )
     load_prospect(
+        spark=spark, settings=settings, schema_path=schema_path, insert_path=insert_path
+    )
+    load_factmarkethistory(
         spark=spark, settings=settings, schema_path=schema_path, insert_path=insert_path
     )
 
