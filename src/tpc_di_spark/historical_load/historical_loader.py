@@ -8,6 +8,7 @@ from src.tpc_di_spark.historical_load.loaders.load_dimcompany import load_dimcom
 from src.tpc_di_spark.historical_load.loaders.load_dimcustomer import load_dimcustomer
 from src.tpc_di_spark.historical_load.loaders.load_dimdate import load_dimdate
 from src.tpc_di_spark.historical_load.loaders.load_dimessages import load_dimessages
+from src.tpc_di_spark.historical_load.loaders.load_dimsecurity import load_dimsecurity
 from src.tpc_di_spark.historical_load.loaders.load_dimtime import load_dimtime
 from src.tpc_di_spark.historical_load.loaders.load_financial import load_financial
 from src.tpc_di_spark.historical_load.loaders.load_industry import load_industry
@@ -70,6 +71,9 @@ def run_historical_loader(spark: SparkSession, settings: dict) -> None:
         spark=spark, settings=settings, schema_path=schema_path, insert_path=insert_path
     )
     load_dimcompany(
+        spark=spark, settings=settings, schema_path=schema_path, insert_path=insert_path
+    )
+    load_dimsecurity(
         spark=spark, settings=settings, schema_path=schema_path, insert_path=insert_path
     )
     load_financial(
