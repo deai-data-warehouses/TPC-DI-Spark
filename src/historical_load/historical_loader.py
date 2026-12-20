@@ -3,19 +3,19 @@ import os
 
 from pyspark.sql import SparkSession
 
-from src.tpc_di_spark.historical_load.loaders.load_dimbroker import load_dimbroker
-from src.tpc_di_spark.historical_load.loaders.load_dimcompany import load_dimcompany
-from src.tpc_di_spark.historical_load.loaders.load_dimcustomer import load_dimcustomer
-from src.tpc_di_spark.historical_load.loaders.load_dimdate import load_dimdate
-from src.tpc_di_spark.historical_load.loaders.load_dimessages import load_dimessages
-from src.tpc_di_spark.historical_load.loaders.load_dimsecurity import load_dimsecurity
-from src.tpc_di_spark.historical_load.loaders.load_dimtime import load_dimtime
-from src.tpc_di_spark.historical_load.loaders.load_financial import load_financial
-from src.tpc_di_spark.historical_load.loaders.load_industry import load_industry
-from src.tpc_di_spark.historical_load.loaders.load_prospect import load_prospect
-from src.tpc_di_spark.historical_load.loaders.load_statustype import load_statustype
-from src.tpc_di_spark.historical_load.loaders.load_taxrate import load_taxrate
-from src.tpc_di_spark.historical_load.loaders.load_tradetype import load_tradetype
+from src.historical_load.loaders.load_dimbroker import load_dimbroker
+from src.historical_load.loaders.load_dimcompany import load_dimcompany
+from src.historical_load.loaders.load_dimcustomer import load_dimcustomer
+from src.historical_load.loaders.load_dimdate import load_dimdate
+from src.historical_load.loaders.load_dimessages import load_dimessages
+from src.historical_load.loaders.load_dimsecurity import load_dimsecurity
+from src.historical_load.loaders.load_dimtime import load_dimtime
+from src.historical_load.loaders.load_financial import load_financial
+from src.historical_load.loaders.load_industry import load_industry
+from src.historical_load.loaders.load_prospect import load_prospect
+from src.historical_load.loaders.load_statustype import load_statustype
+from src.historical_load.loaders.load_taxrate import load_taxrate
+from src.historical_load.loaders.load_tradetype import load_tradetype
 
 logger = logging.getLogger(__name__)
 

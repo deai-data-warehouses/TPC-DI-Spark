@@ -1,6 +1,6 @@
 from pyspark.sql import SparkSession
 
-from src.tpc_di_spark.historical_load.utils import load_table_from_sql
+from src.historical_load.utils import load_table_from_sql
 
 EXPECTED_COLUMNS = ["IN_ID", "IN_NAME", "IN_SC_ID"]
 

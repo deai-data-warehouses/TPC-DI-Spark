@@ -27,10 +27,10 @@ See [docs/1.SetUp.md](docs/1.SetUp.md) for more setup details.
 From the repository root, with the virtual environment active:
 
 ```bash
-python -m src.tpc_di_spark.runner.run
+python -m src.runner.run
 ```
 
-Run it as a module (`-m`) from the repo root — the imports (`src.tpc_di_spark...`, `config...`) are resolved from there, so executing the file directly by path fails with `ModuleNotFoundError`.
+Run it as a module (`-m`) from the repo root — the imports (`src...`, `config...`) are resolved from there, so executing the file directly by path fails with `ModuleNotFoundError`.
 
 Configuration comes from `.env` (created from `.env.template` during setup):
 

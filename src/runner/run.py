@@ -4,14 +4,14 @@ from pathlib import Path
 from dotenv import load_dotenv
 
 from config.load_config import settings
-from src.tpc_di_spark.historical_load.historical_loader import run_historical_loader
-from src.tpc_di_spark.incremental_update.incremental_update import (
+from src.historical_load.historical_loader import run_historical_loader
+from src.incremental_update.incremental_update import (
     run_incremental_update,
 )
-from src.tpc_di_spark.load_source.source_loader import source_loader
-from src.tpc_di_spark.logging_config import setup_logging
-from src.tpc_di_spark.runner.utils import reset_warehouse
-from src.tpc_di_spark.spark_session import create_spark_session
+from src.load_source.source_loader import source_loader
+from src.logging_config import setup_logging
+from src.runner.utils import reset_warehouse
+from src.spark_session import create_spark_session
 
 
 def run():

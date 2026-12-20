@@ -3,7 +3,7 @@ from pathlib import Path
 
 from pyspark.sql import SparkSession
 
-from src.tpc_di_spark.historical_load.utils import execute_sql_file
+from src.historical_load.utils import execute_sql_file
 
 logger = logging.getLogger(__name__)
 

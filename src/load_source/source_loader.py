@@ -1,8 +1,8 @@
 import logging
 
-from src.tpc_di_spark.load_source.simple_files_loader import load_simple_files
-from src.tpc_di_spark.load_source.xml_loader import load_xml_files
-from src.tpc_di_spark.load_source.finwire_loader import load_finwire_files
+from src.load_source.simple_files_loader import load_simple_files
+from src.load_source.xml_loader import load_xml_files
+from src.load_source.finwire_loader import load_finwire_files
 
 logger = logging.getLogger(__name__)
 
