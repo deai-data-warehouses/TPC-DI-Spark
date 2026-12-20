@@ -5,15 +5,9 @@
  * +                                                + *
  * ++++++++++++++++++++++++++++++++++++++++++++++++++ *
  *                                                    *
- *       ====== Portability Substitutions ======      *
- *     ---        [FROM DUMMY_TABLE]    ------        *
- * DB2            from sysibm.sysdummy1               *
- * ORACLE         from dual                           *
- * SQLSERVER       <blank>                            *
- * -------------------------------------------------- *
- *     ------  [||] (String concatenation) ------     *    
- * SQLSERVER      +                                   *
- * -------------------------------------------------- *
+ * Spark SQL ANSI portability notes:                  *
+ *  - Cast MessageData to STRING to match DImessages  *
+ *  - Use BOOLEAN literal TRUE for IsCurrent = TRUE   *
  */
 
 insert into DImessages
@@ -25,7 +19,7 @@ select
      ,MessageSource
      ,MessageText 
      ,'Validation' as MessageType
-     ,MessageData
+     ,CAST(MessageData AS STRING) as MessageData
 
 from (
      select max(BatchID) as BatchID from DImessages 
@@ -82,7 +76,7 @@ from (
 			-- (cannot join on SK_DateID_DateRemoved because that field can be null)
 			inner join DimSecurity s on f.SK_SecurityID = s.SK_SecurityID
     /* Additional information used at Audit time */
-    union select 'DimCustomer' as MessageSource, 'Inactive customers' as MessageText, count(*) from DimCustomer where IsCurrent = 1 and Status = 'Inactive'
+    union select 'DimCustomer' as MessageSource, 'Inactive customers' as MessageText, count(*) from DimCustomer where IsCurrent = TRUE and Status = 'Inactive'
     union select 'FactWatches' as MessageSource, 'Inactive watches' as MessageText, count(*) from FactWatches where SK_DATEID_DATEREMOVED is not null
 ) y on 1=1
 ; 
@@ -94,7 +88,7 @@ select
      ,MessageSource
      ,MessageText 
      ,MessageType
-     ,MessageData
+     ,CAST(MessageData AS STRING) as MessageData
 from (
      select CURRENT_TIMESTAMP as MessageDateAndTime
             ,max(BatchID) as BatchID

@@ -1,0 +1,14 @@
+CREATE TABLE IF NOT EXISTS FactHoldings (
+    TradeID BIGINT NOT NULL,
+    CurrentTradeID BIGINT NOT NULL,
+    SK_CustomerID BIGINT NOT NULL,
+    SK_AccountID BIGINT NOT NULL,
+    SK_SecurityID BIGINT NOT NULL,
+    SK_CompanyID BIGINT NOT NULL,
+    SK_DateID INT NOT NULL,
+    SK_TimeID INT NOT NULL,
+    CurrentPrice DECIMAL(8,2),
+    CurrentHolding INT NOT NULL,
+    BatchID INT NOT NULL
+)
+USING PARQUET;

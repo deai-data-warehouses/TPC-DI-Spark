@@ -67,7 +67,7 @@ def load_prospect(
     execute_sql_file(
         spark=spark, sql_path=Path(insert_path) / "insert_prospect.sql"
     )
-    logger.info("Prospect data inserted successfully")
+    logger.info("Prospect data and DImessages status inserted successfully")
 
     if settings.run.debugging:
         validate_table(
@@ -77,3 +77,18 @@ def load_prospect(
             expected_row_count=expected_row_count,
             not_null_columns=NOT_NULL_COLUMNS,
         )
+
+        # Verify Spec 4.5.15.2 status message in DImessages matches inserted row count.
+        status_rows = (
+            spark.table("DImessages")
+            .filter(
+                "BatchID = 1 AND MessageSource = 'Prospect' "
+                "AND MessageType = 'Status' AND MessageText = 'Inserted rows'"
+            )
+            .collect()
+        )
+        if len(status_rows) != 1 or status_rows[0]["MessageData"] != str(expected_row_count):
+            raise ValueError(
+                f"DImessages status mismatch for Prospect: expected 1 row with "
+                f"MessageData='{expected_row_count}', got {status_rows}"
+            )

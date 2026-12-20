@@ -115,3 +115,22 @@ SELECT
         ''
     ) AS MarketingNameplate
 FROM parsed;
+
+-- Spec 4.5.15.2: Log the total number of Batch 1 Prospect rows inserted into DImessages.
+INSERT INTO DImessages (
+    MessageDateAndTime,
+    BatchID,
+    MessageSource,
+    MessageText,
+    MessageType,
+    MessageData
+)
+SELECT
+    CURRENT_TIMESTAMP() AS MessageDateAndTime,
+    1 AS BatchID,
+    'Prospect' AS MessageSource,
+    'Inserted rows' AS MessageText,
+    'Status' AS MessageType,
+    CAST(COUNT(*) AS STRING) AS MessageData
+FROM Prospect
+WHERE BatchID = 1;

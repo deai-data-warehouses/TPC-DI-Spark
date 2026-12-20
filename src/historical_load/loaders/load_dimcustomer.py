@@ -83,17 +83,8 @@ def load_dimcustomer(
     execute_sql_file(
         spark=spark, sql_path=Path(insert_path) / "insert_dimcustomer.sql"
     )
-    logger.info("DimCustomer data inserted successfully")
+    logger.info("DimCustomer data and DImessages alerts inserted successfully")
 
-    # TODO (Spec 4.5.4.4): Insert into DImessages when Tier NOT IN (1, 2, 3) (including NULL):
-    #   MessageSource = 'DimCustomer', MessageType = 'Alert',
-    #   MessageText = 'Invalid customer tier',
-    #   MessageData = CONCAT('C_ID = ', CustomerID, ', C_TIER = ', Tier)
-    # TODO (Spec 4.5.4.5): Once BatchDate (BatchDate.txt) and DImessages are implemented,
-    #   insert into DImessages when DOB < ADD_MONTHS(BatchDate, -1200) OR DOB > BatchDate:
-    #   MessageSource = 'DimCustomer', MessageType = 'Alert',
-    #   MessageText = 'DOB out of range',
-    #   MessageData = CONCAT('C_ID = ', CustomerID, ', C_DOB = ', DOB)
     # TODO (Spec 4.5.4.3): Once DimAccount is implemented, ensure:
     #   - UPDCUST triggers a history-tracking update to all current accounts in DimAccount (clause 4.4.1.6)
     #   - INACT makes all current accounts for that customer inactive in DimAccount (clause 4.5.1.3)
@@ -105,4 +96,62 @@ def load_dimcustomer(
             expected_columns=EXPECTED_COLUMNS,
             expected_row_count=expected_row_count,
             not_null_columns=NOT_NULL_COLUMNS,
+        )
+
+        # Verify Spec 4.5.4.4 (Invalid customer tier) and Spec 4.5.4.5 (DOB out of range) alert counts.
+        expected_tier_alerts = (
+            spark.table("stg_customermgmt")
+            .filter(
+                "ActionType = 'NEW' AND (Customer.C_TIER IS NULL OR TRIM(Customer.C_TIER) NOT IN ('1', '2', '3'))"
+            )
+            .count()
+        )
+        actual_tier_alerts = (
+            spark.table("DImessages")
+            .filter(
+                "BatchID = 1 AND MessageSource = 'DimCustomer' "
+                "AND MessageType = 'Alert' AND MessageText = 'Invalid customer tier'"
+            )
+            .count()
+        )
+        if actual_tier_alerts != expected_tier_alerts:
+            raise ValueError(
+                f"DImessages invalid tier alert count mismatch for DimCustomer: "
+                f"expected {expected_tier_alerts}, got {actual_tier_alerts}"
+            )
+
+        expected_dob_alerts = spark.sql(
+            """
+            SELECT COUNT(*) AS cnt
+            FROM stg_customermgmt
+            CROSS JOIN (
+                SELECT CAST(TRIM(BatchDate) AS DATE) AS BatchDate
+                FROM stg_BatchDate
+                LIMIT 1
+            ) bd
+            WHERE ActionType = 'NEW'
+              AND (
+                  CAST(TRIM(Customer.C_DOB) AS DATE) < ADD_MONTHS(bd.BatchDate, -1200)
+                  OR CAST(TRIM(Customer.C_DOB) AS DATE) > bd.BatchDate
+              )
+            """
+        ).first()["cnt"]
+        actual_dob_alerts = (
+            spark.table("DImessages")
+            .filter(
+                "BatchID = 1 AND MessageSource = 'DimCustomer' "
+                "AND MessageType = 'Alert' AND MessageText = 'DOB out of range'"
+            )
+            .count()
+        )
+        if actual_dob_alerts != expected_dob_alerts:
+            raise ValueError(
+                f"DImessages DOB alert count mismatch for DimCustomer: "
+                f"expected {expected_dob_alerts}, got {actual_dob_alerts}"
+            )
+
+        logger.info(
+            "DimCustomer alerts logged to DImessages: %d tier alerts, %d DOB alerts",
+            actual_tier_alerts,
+            actual_dob_alerts,
         )

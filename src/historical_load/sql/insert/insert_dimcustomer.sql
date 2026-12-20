@@ -267,3 +267,54 @@ LEFT JOIN prospect_parsed p
    AND UPPER(c.AddressLine1) = p.AddressLine1Upper
    AND UPPER(COALESCE(c.AddressLine2, '')) = p.AddressLine2Upper
    AND UPPER(c.PostalCode) = p.PostalCodeUpper;
+
+-- Spec 4.5.4.4: Log an Alert in DImessages for NEW customers whose C_TIER is missing or not in (1, 2, 3).
+INSERT INTO DImessages (
+    MessageDateAndTime,
+    BatchID,
+    MessageSource,
+    MessageText,
+    MessageType,
+    MessageData
+)
+SELECT
+    CURRENT_TIMESTAMP() AS MessageDateAndTime,
+    1 AS BatchID,
+    'DimCustomer' AS MessageSource,
+    'Invalid customer tier' AS MessageText,
+    'Alert' AS MessageType,
+    CONCAT('C_ID = ', CAST(Customer.C_ID AS BIGINT), ', C_TIER = ', COALESCE(TRIM(Customer.C_TIER), '')) AS MessageData
+FROM stg_customermgmt
+WHERE ActionType = 'NEW'
+  AND (
+      Customer.C_TIER IS NULL
+      OR TRIM(Customer.C_TIER) NOT IN ('1', '2', '3')
+  );
+
+-- Spec 4.5.4.5: Log an Alert in DImessages for NEW customers whose DOB is over 100 years old or in the future relative to BatchDate.
+INSERT INTO DImessages (
+    MessageDateAndTime,
+    BatchID,
+    MessageSource,
+    MessageText,
+    MessageType,
+    MessageData
+)
+SELECT
+    CURRENT_TIMESTAMP() AS MessageDateAndTime,
+    1 AS BatchID,
+    'DimCustomer' AS MessageSource,
+    'DOB out of range' AS MessageText,
+    'Alert' AS MessageType,
+    CONCAT('C_ID = ', CAST(Customer.C_ID AS BIGINT), ', C_DOB = ', TRIM(Customer.C_DOB)) AS MessageData
+FROM stg_customermgmt
+CROSS JOIN (
+    SELECT CAST(TRIM(BatchDate) AS DATE) AS BatchDate
+    FROM stg_BatchDate
+    LIMIT 1
+) bd
+WHERE ActionType = 'NEW'
+  AND (
+      CAST(TRIM(Customer.C_DOB) AS DATE) < ADD_MONTHS(bd.BatchDate, -1200)
+      OR CAST(TRIM(Customer.C_DOB) AS DATE) > bd.BatchDate
+  );
