@@ -81,3 +81,5 @@ GEMINI.md
 
 .codegraph
 *.duckdb*
+
+*.pdf
