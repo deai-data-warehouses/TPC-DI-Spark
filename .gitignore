@@ -74,6 +74,7 @@ Thumbs.db
 Tools/
 data/
 spark-warehouse/
+spark-warehouse-dimaccount/
 GEMINI.md
 
 # UV

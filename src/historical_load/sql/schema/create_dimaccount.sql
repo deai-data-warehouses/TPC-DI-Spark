@@ -1,0 +1,14 @@
+CREATE TABLE IF NOT EXISTS DimAccount (
+    SK_AccountID BIGINT NOT NULL,
+    AccountID BIGINT NOT NULL,
+    SK_BrokerID BIGINT NOT NULL,
+    SK_CustomerID BIGINT NOT NULL,
+    Status VARCHAR(10) NOT NULL,
+    AccountDesc VARCHAR(50),
+    TaxStatus TINYINT NOT NULL,
+    IsCurrent BOOLEAN NOT NULL,
+    BatchID INT NOT NULL,
+    EffectiveDate DATE NOT NULL,
+    EndDate DATE NOT NULL
+)
+USING DELTA;

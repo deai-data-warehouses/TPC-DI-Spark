@@ -5,6 +5,7 @@ from pathlib import Path
 from pyspark.sql import SparkSession
 
 from src.historical_load.audit_runner import initialize_warehouse_schemas, run_validation
+from src.historical_load.loaders.load_dimaccount import load_dimaccount
 from src.historical_load.loaders.load_dimbroker import load_dimbroker
 from src.historical_load.loaders.load_dimcompany import load_dimcompany
 from src.historical_load.loaders.load_dimcustomer import load_dimcustomer
@@ -102,6 +103,9 @@ def run_historical_loader(spark: SparkSession, settings: dict) -> None:
         spark=spark, settings=settings, schema_path=schema_path, insert_path=insert_path
     )
     load_factwatches(
+        spark=spark, settings=settings, schema_path=schema_path, insert_path=insert_path
+    )
+    load_dimaccount(
         spark=spark, settings=settings, schema_path=schema_path, insert_path=insert_path
     )
     # Note: load_dimaccount(...) must run before load_dimtrade(...) once DimAccount is implemented.
