@@ -43,8 +43,7 @@ WITH filtered_actions AS (
                     TRIM(Customer.ContactInfo.C_PHONE_1.C_LOCAL),
                     COALESCE(NULLIF(TRIM(Customer.ContactInfo.C_PHONE_1.C_EXT), ''), '')
                 )
-            WHEN NULLIF(TRIM(Customer.ContactInfo.C_PHONE_1.C_CTRY_CODE), '') IS NULL
-                 AND NULLIF(TRIM(Customer.ContactInfo.C_PHONE_1.C_AREA_CODE), '') IS NULL
+            WHEN NULLIF(TRIM(Customer.ContactInfo.C_PHONE_1.C_AREA_CODE), '') IS NULL
                  AND NULLIF(TRIM(Customer.ContactInfo.C_PHONE_1.C_LOCAL), '') IS NOT NULL
                 THEN CONCAT(
                     TRIM(Customer.ContactInfo.C_PHONE_1.C_LOCAL),
@@ -71,8 +70,7 @@ WITH filtered_actions AS (
                     TRIM(Customer.ContactInfo.C_PHONE_2.C_LOCAL),
                     COALESCE(NULLIF(TRIM(Customer.ContactInfo.C_PHONE_2.C_EXT), ''), '')
                 )
-            WHEN NULLIF(TRIM(Customer.ContactInfo.C_PHONE_2.C_CTRY_CODE), '') IS NULL
-                 AND NULLIF(TRIM(Customer.ContactInfo.C_PHONE_2.C_AREA_CODE), '') IS NULL
+            WHEN NULLIF(TRIM(Customer.ContactInfo.C_PHONE_2.C_AREA_CODE), '') IS NULL
                  AND NULLIF(TRIM(Customer.ContactInfo.C_PHONE_2.C_LOCAL), '') IS NOT NULL
                 THEN CONCAT(
                     TRIM(Customer.ContactInfo.C_PHONE_2.C_LOCAL),
@@ -99,8 +97,7 @@ WITH filtered_actions AS (
                     TRIM(Customer.ContactInfo.C_PHONE_3.C_LOCAL),
                     COALESCE(NULLIF(TRIM(Customer.ContactInfo.C_PHONE_3.C_EXT), ''), '')
                 )
-            WHEN NULLIF(TRIM(Customer.ContactInfo.C_PHONE_3.C_CTRY_CODE), '') IS NULL
-                 AND NULLIF(TRIM(Customer.ContactInfo.C_PHONE_3.C_AREA_CODE), '') IS NULL
+            WHEN NULLIF(TRIM(Customer.ContactInfo.C_PHONE_3.C_AREA_CODE), '') IS NULL
                  AND NULLIF(TRIM(Customer.ContactInfo.C_PHONE_3.C_LOCAL), '') IS NOT NULL
                 THEN CONCAT(
                     TRIM(Customer.ContactInfo.C_PHONE_3.C_LOCAL),
@@ -157,6 +154,23 @@ scd_filled AS (
         ORDER BY TO_TIMESTAMP(ActionTS), ActionTS
         ROWS BETWEEN UNBOUNDED PRECEDING AND CURRENT ROW
     )
+),
+prospect_parsed AS (
+    SELECT
+        NULLIF(TRIM(AgencyID), '') AS AgencyID,
+        UPPER(TRIM(LastName)) AS LastNameUpper,
+        UPPER(TRIM(FirstName)) AS FirstNameUpper,
+        UPPER(TRIM(AddressLine1)) AS AddressLine1Upper,
+        UPPER(COALESCE(TRIM(AddressLine2), '')) AS AddressLine2Upper,
+        UPPER(TRIM(PostalCode)) AS PostalCodeUpper,
+        TRY_CAST(NULLIF(TRIM(Income), '') AS INT) AS Income,
+        TRY_CAST(NULLIF(TRIM(NumberCars), '') AS INT) AS NumberCars,
+        TRY_CAST(NULLIF(TRIM(NumberChildren), '') AS INT) AS NumberChildren,
+        TRY_CAST(NULLIF(TRIM(Age), '') AS INT) AS Age,
+        TRY_CAST(NULLIF(TRIM(CreditRating), '') AS INT) AS CreditRating,
+        TRY_CAST(NULLIF(TRIM(NumberCreditCards), '') AS INT) AS NumberCreditCards,
+        TRY_CAST(NULLIF(TRIM(NetWorth), '') AS BIGINT) AS NetWorth
+    FROM stg_Prospect
 )
 INSERT INTO DimCustomer (
     SK_CustomerID,
@@ -220,18 +234,17 @@ SELECT
     nat_tx.TX_RATE AS NationalTaxRate,
     lcl_tx.TX_NAME AS LocalTaxRateDesc,
     lcl_tx.TX_RATE AS LocalTaxRate,
-    -- TODO: Once the Prospect warehouse table is loaded, join Prospect instead of stg_Prospect
-    -- and copy Prospect.MarketingNameplate directly instead of computing it inline here.
+    -- Read from stg_Prospect directly because warehouse Prospect (Prospect.IsCustomer) depends on DimCustomer.
     p.AgencyID,
-    TRY_CAST(NULLIF(TRIM(p.CreditRating), '') AS INT) AS CreditRating,
-    TRY_CAST(NULLIF(TRIM(p.NetWorth), '') AS BIGINT) AS NetWorth,
+    p.CreditRating,
+    p.NetWorth,
     NULLIF(CONCAT_WS('+',
-        CASE WHEN TRY_CAST(p.NetWorth AS BIGINT) > 1000000 OR TRY_CAST(p.Income AS INT) > 200000 THEN 'HighValue' END,
-        CASE WHEN TRY_CAST(p.NumberChildren AS INT) > 3 OR TRY_CAST(p.NumberCreditCards AS INT) > 5 THEN 'Expenses' END,
-        CASE WHEN TRY_CAST(p.Age AS INT) > 45 THEN 'Boomer' END,
-        CASE WHEN TRY_CAST(p.Income AS INT) < 50000 OR TRY_CAST(p.CreditRating AS INT) < 600 OR TRY_CAST(p.NetWorth AS BIGINT) < 100000 THEN 'MoneyAlert' END,
-        CASE WHEN TRY_CAST(p.NumberCars AS INT) > 3 OR TRY_CAST(p.NumberCreditCards AS INT) > 7 THEN 'Spender' END,
-        CASE WHEN TRY_CAST(p.Age AS INT) < 25 AND TRY_CAST(p.NetWorth AS BIGINT) > 1000000 THEN 'Inherited' END
+        CASE WHEN p.NetWorth > 1000000 OR p.Income > 200000 THEN 'HighValue' END,
+        CASE WHEN p.NumberChildren > 3 OR p.NumberCreditCards > 5 THEN 'Expenses' END,
+        CASE WHEN p.Age > 45 THEN 'Boomer' END,
+        CASE WHEN p.Income < 50000 OR p.CreditRating < 600 OR p.NetWorth < 100000 THEN 'MoneyAlert' END,
+        CASE WHEN p.NumberCars > 3 OR p.NumberCreditCards > 7 THEN 'Spender' END,
+        CASE WHEN p.Age < 25 AND p.NetWorth > 1000000 THEN 'Inherited' END
     ), '') AS MarketingNameplate,
     c.IsCurrent,
     1 AS BatchID,
@@ -244,12 +257,13 @@ LEFT JOIN TaxRate nat_tx
     ON c.NationalTaxID = nat_tx.TX_ID
 LEFT JOIN TaxRate lcl_tx
     ON c.LocalTaxID = lcl_tx.TX_ID
--- Spec 4.5.4.3: Prospect demographic data applies ONLY when there are no newer UPDCUST/INACT
--- records for this CustomerID (i.e., c.IsCurrent = TRUE); older versions must have NULLs.
-LEFT JOIN stg_Prospect p
+-- Spec 4.5.4.3: Prospect demographic data applies ONLY to current ACTIVE records
+-- (NEW/UPDCUST with no newer UPDCUST/INACT); older versions and INACT rows must have NULLs.
+LEFT JOIN prospect_parsed p
     ON c.IsCurrent = TRUE
-   AND UPPER(c.LastName) = UPPER(p.LastName)
-   AND UPPER(c.FirstName) = UPPER(p.FirstName)
-   AND UPPER(c.AddressLine1) = UPPER(p.AddressLine1)
-   AND UPPER(COALESCE(c.AddressLine2, '')) = UPPER(COALESCE(p.AddressLine2, ''))
-   AND UPPER(c.PostalCode) = UPPER(p.PostalCode);
+   AND c.StatusID = 'ACTV'
+   AND UPPER(c.LastName) = p.LastNameUpper
+   AND UPPER(c.FirstName) = p.FirstNameUpper
+   AND UPPER(c.AddressLine1) = p.AddressLine1Upper
+   AND UPPER(COALESCE(c.AddressLine2, '')) = p.AddressLine2Upper
+   AND UPPER(c.PostalCode) = p.PostalCodeUpper;
