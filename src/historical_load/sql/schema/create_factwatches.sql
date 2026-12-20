@@ -5,4 +5,4 @@ CREATE TABLE IF NOT EXISTS FactWatches (
     SK_DateID_DateRemoved INT,
     BatchID INT NOT NULL
 )
-USING PARQUET;
+USING DELTA;

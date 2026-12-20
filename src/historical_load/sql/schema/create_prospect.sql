@@ -27,4 +27,4 @@ CREATE TABLE IF NOT EXISTS Prospect (
     NetWorth BIGINT,
     MarketingNameplate STRING
 )
-USING PARQUET;
+USING DELTA;

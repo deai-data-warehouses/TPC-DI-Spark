@@ -2,6 +2,7 @@ import os
 import sys
 from pathlib import Path
 
+from delta import configure_spark_with_delta_pip
 from pyspark.sql import SparkSession
 
 
@@ -44,6 +45,12 @@ def create_spark_session(
             "spark.sql.warehouse.dir",
             warehouse_path.as_uri()
         )
+        # Delta Lake SQL extensions and catalog.
+        .config("spark.sql.extensions", "io.delta.sql.DeltaSparkSessionExtension")
+        .config(
+            "spark.sql.catalog.spark_catalog",
+            "org.apache.spark.sql.delta.catalog.DeltaCatalog",
+        )
     )
 
     if options.spark.tune_memory_allocation:
@@ -52,4 +59,4 @@ def create_spark_session(
                    .config("spark.memory.storageFraction", "0.3")
         )
 
-    return builder.getOrCreate()
+    return configure_spark_with_delta_pip(builder).getOrCreate()

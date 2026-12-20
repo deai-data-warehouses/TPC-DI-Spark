@@ -14,6 +14,7 @@ dependencies = [
     "python-dotenv>=1.0",
     "pyarrow>=26.0.1",
     "ipykernel>=7.4.0",
+    "delta-spark>=4.5.0",
 ]
 
 [build-system]

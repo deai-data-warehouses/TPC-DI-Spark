@@ -111,6 +111,7 @@ class Config(BaseModel):
     spark: SparkConfig
 
     source_files: dict[str, SourceFileConfig]
+    incremental_source_files: dict[str, SourceFileConfig]
     audit_schema: AuditSchemaConfig
     finwire_schemas: dict[str, FinwireSchemaConfig]
     xml_sources: dict[str, XmlSourceConfig]

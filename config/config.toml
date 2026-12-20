@@ -233,6 +233,170 @@ columns = [
 ]
 
 # ============================================================
+# Incremental Source File Schemas (Batch 2+)
+# ============================================================
+
+[incremental_source_files."BatchDate.txt"]
+separator = "|"
+header = false
+columns = [
+    "BatchDate",
+]
+
+[incremental_source_files."Customer.txt"]
+separator = "|"
+header = false
+columns = [
+    "CDC_FLAG",
+    "CDC_DSN",
+    "C_ID",
+    "C_TAX_ID",
+    "C_ST_ID",
+    "C_L_NAME",
+    "C_F_NAME",
+    "C_M_NAME",
+    "C_GNDR",
+    "C_TIER",
+    "C_DOB",
+    "C_ADLINE1",
+    "C_ADLINE2",
+    "C_ZIPCODE",
+    "C_CITY",
+    "C_STATE_PROV",
+    "C_CTRY",
+    "C_CTRY_1",
+    "C_AREA_1",
+    "C_LOCAL_1",
+    "C_EXT_1",
+    "C_CTRY_2",
+    "C_AREA_2",
+    "C_LOCAL_2",
+    "C_EXT_2",
+    "C_CTRY_3",
+    "C_AREA_3",
+    "C_LOCAL_3",
+    "C_EXT_3",
+    "C_EMAIL_1",
+    "C_EMAIL_2",
+    "C_LCL_TX_ID",
+    "C_NAT_TX_ID",
+]
+
+[incremental_source_files."Account.txt"]
+separator = "|"
+header = false
+columns = [
+    "CDC_FLAG",
+    "CDC_DSN",
+    "CA_ID",
+    "CA_B_ID",
+    "CA_C_ID",
+    "CA_NAME",
+    "CA_TAX_ST",
+    "CA_ST_ID",
+]
+
+[incremental_source_files."Trade.txt"]
+separator = "|"
+header = false
+columns = [
+    "CDC_FLAG",
+    "CDC_DSN",
+    "T_ID",
+    "T_DTS",
+    "T_ST_ID",
+    "T_TT_ID",
+    "T_IS_CASH",
+    "T_S_SYMB",
+    "T_QTY",
+    "T_BID_PRICE",
+    "T_CA_ID",
+    "T_EXEC_NAME",
+    "T_TRADE_PRICE",
+    "T_CHRG",
+    "T_COMM",
+    "T_TAX",
+]
+
+[incremental_source_files."CashTransaction.txt"]
+separator = "|"
+header = false
+columns = [
+    "CDC_FLAG",
+    "CDC_DSN",
+    "CT_CA_ID",
+    "CT_DTS",
+    "CT_AMT",
+    "CT_NAME",
+]
+
+[incremental_source_files."HoldingHistory.txt"]
+separator = "|"
+header = false
+columns = [
+    "CDC_FLAG",
+    "CDC_DSN",
+    "HH_H_T_ID",
+    "HH_T_ID",
+    "HH_BEFORE_QTY",
+    "HH_AFTER_QTY",
+]
+
+[incremental_source_files."WatchHistory.txt"]
+separator = "|"
+header = false
+columns = [
+    "CDC_FLAG",
+    "CDC_DSN",
+    "W_C_ID",
+    "W_S_SYMB",
+    "W_DTS",
+    "W_ACTION",
+]
+
+[incremental_source_files."DailyMarket.txt"]
+separator = "|"
+header = false
+columns = [
+    "CDC_FLAG",
+    "CDC_DSN",
+    "DM_DATE",
+    "DM_S_SYMB",
+    "DM_CLOSE",
+    "DM_HIGH",
+    "DM_LOW",
+    "DM_VOL",
+]
+
+[incremental_source_files."Prospect.csv"]
+separator = ","
+header = false
+columns = [
+    "AgencyID",
+    "LastName",
+    "FirstName",
+    "MiddleInitial",
+    "Gender",
+    "AddressLine1",
+    "AddressLine2",
+    "PostalCode",
+    "City",
+    "State",
+    "Country",
+    "Phone",
+    "Income",
+    "NumberCars",
+    "NumberChildren",
+    "MaritalStatus",
+    "Age",
+    "CreditRating",
+    "OwnOrRentFlag",
+    "Employer",
+    "NumberCreditCards",
+    "NetWorth",
+]
+
+# ============================================================
 # Audit Schema
 # ============================================================
 

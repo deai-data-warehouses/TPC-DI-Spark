@@ -6,4 +6,4 @@ CREATE TABLE IF NOT EXISTS DImessages (
     MessageType STRING NOT NULL,
     MessageData STRING
 )
-USING PARQUET;
+USING DELTA;
