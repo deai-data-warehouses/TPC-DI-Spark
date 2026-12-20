@@ -77,64 +77,93 @@ def load_dimtrade(
             not_null_columns=NOT_NULL_COLUMNS,
         )
 
-        dt_df = spark.table("DimTrade")
+        metrics = spark.sql(
+            """
+            SELECT
+                COUNT(DISTINCT TradeID) AS distinct_trade_ids,
+                SUM(CASE WHEN BatchID <> 1 THEN 1 ELSE 0 END) AS non_batch1_count,
+                SUM(
+                    CASE
+                        WHEN Status NOT IN ('Canceled', 'Pending', 'Submitted', 'Active', 'Completed')
+                        THEN 1 ELSE 0
+                    END
+                ) AS invalid_status_count,
+                SUM(
+                    CASE
+                        WHEN Type NOT IN ('Market Buy', 'Market Sell', 'Stop Loss', 'Limit Sell', 'Limit Buy')
+                        THEN 1 ELSE 0
+                    END
+                ) AS invalid_type_count,
+                SUM(
+                    CASE
+                        WHEN (SK_CloseDateID IS NULL) <> (SK_CloseTimeID IS NULL)
+                        THEN 1 ELSE 0
+                    END
+                ) AS unpaired_close_count,
+                SUM(
+                    CASE
+                        WHEN SK_CloseDateID IS NOT NULL
+                         AND (
+                             SK_CloseDateID < SK_CreateDateID
+                             OR (SK_CloseDateID = SK_CreateDateID AND SK_CloseTimeID < SK_CreateTimeID)
+                         )
+                        THEN 1 ELSE 0
+                    END
+                ) AS inverted_close_count,
+                SUM(
+                    CASE
+                        WHEN BatchID = 1
+                         AND Commission IS NOT NULL
+                         AND TradePrice IS NOT NULL
+                         AND Commission > TradePrice * CAST(Quantity AS DECIMAL(10,0))
+                        THEN 1 ELSE 0
+                    END
+                ) AS expected_comm_alerts,
+                SUM(
+                    CASE
+                        WHEN BatchID = 1
+                         AND Fee IS NOT NULL
+                         AND TradePrice IS NOT NULL
+                         AND Fee > TradePrice * CAST(Quantity AS DECIMAL(10,0))
+                        THEN 1 ELSE 0
+                    END
+                ) AS expected_fee_alerts
+            FROM DimTrade
+            """
+        ).first()
 
-        distinct_trade_ids = dt_df.select("TradeID").distinct().count()
-        if distinct_trade_ids != expected_row_count:
+        if metrics["distinct_trade_ids"] != expected_row_count:
             raise ValueError(
                 f"DimTrade TradeID uniqueness check failed: "
-                f"expected {expected_row_count}, got {distinct_trade_ids}"
+                f"expected {expected_row_count}, got {metrics['distinct_trade_ids']}"
             )
-
-        non_batch1_count = dt_df.filter("BatchID <> 1").count()
-        if non_batch1_count > 0:
+        if metrics["non_batch1_count"] > 0:
             raise ValueError(
-                f"DimTrade has {non_batch1_count} rows with BatchID <> 1"
+                f"DimTrade has {metrics['non_batch1_count']} rows with BatchID <> 1"
             )
-
-        invalid_status_count = dt_df.filter(
-            "Status NOT IN ('Canceled', 'Pending', 'Submitted', 'Active', 'Completed')"
-        ).count()
-        if invalid_status_count > 0:
+        if metrics["invalid_status_count"] > 0:
             raise ValueError(
-                f"DimTrade has {invalid_status_count} rows with invalid Status"
+                f"DimTrade has {metrics['invalid_status_count']} rows with invalid Status"
             )
-
-        invalid_type_count = dt_df.filter(
-            "Type NOT IN ('Market Buy', 'Market Sell', 'Stop Loss', 'Limit Sell', 'Limit Buy')"
-        ).count()
-        if invalid_type_count > 0:
+        if metrics["invalid_type_count"] > 0:
             raise ValueError(
-                f"DimTrade has {invalid_type_count} rows with invalid Type"
+                f"DimTrade has {metrics['invalid_type_count']} rows with invalid Type"
             )
-
-        unpaired_close_count = dt_df.filter(
-            "(SK_CloseDateID IS NULL) <> (SK_CloseTimeID IS NULL)"
-        ).count()
-        if unpaired_close_count > 0:
+        if metrics["unpaired_close_count"] > 0:
             raise ValueError(
-                f"DimTrade has {unpaired_close_count} rows with unpaired close date/time"
+                f"DimTrade has {metrics['unpaired_close_count']} rows with unpaired close date/time"
             )
-
-        inverted_close_count = dt_df.filter(
-            "SK_CloseDateID IS NOT NULL AND ("
-            "SK_CloseDateID < SK_CreateDateID "
-            "OR (SK_CloseDateID = SK_CreateDateID AND SK_CloseTimeID < SK_CreateTimeID)"
-            ")"
-        ).count()
-        if inverted_close_count > 0:
+        if metrics["inverted_close_count"] > 0:
             raise ValueError(
-                f"DimTrade has {inverted_close_count} rows where close timestamp precedes create timestamp"
+                f"DimTrade has {metrics['inverted_close_count']} rows where close timestamp precedes create timestamp"
             )
 
-        expected_comm_alerts = dt_df.filter(
-            "BatchID = 1 AND Commission IS NOT NULL AND TradePrice IS NOT NULL "
-            "AND Commission > TradePrice * CAST(Quantity AS DECIMAL(10,0))"
-        ).count()
+        expected_comm_alerts = metrics["expected_comm_alerts"] or 0
         actual_comm_alerts = (
             spark.table("DImessages")
             .filter(
-                "MessageSource = 'DimTrade' "
+                "BatchID = 1 "
+                "AND MessageSource = 'DimTrade' "
                 "AND MessageType = 'Alert' "
                 "AND MessageText = 'Invalid trade commission'"
             )
@@ -146,14 +175,12 @@ def load_dimtrade(
                 f"expected {expected_comm_alerts}, got {actual_comm_alerts}"
             )
 
-        expected_fee_alerts = dt_df.filter(
-            "BatchID = 1 AND Fee IS NOT NULL AND TradePrice IS NOT NULL "
-            "AND Fee > TradePrice * CAST(Quantity AS DECIMAL(10,0))"
-        ).count()
+        expected_fee_alerts = metrics["expected_fee_alerts"] or 0
         actual_fee_alerts = (
             spark.table("DImessages")
             .filter(
-                "MessageSource = 'DimTrade' "
+                "BatchID = 1 "
+                "AND MessageSource = 'DimTrade' "
                 "AND MessageType = 'Alert' "
                 "AND MessageText = 'Invalid trade fee'"
             )
@@ -186,10 +213,11 @@ def load_dimtrade(
                 ON dt.SK_SecurityID = ds.SK_SecurityID
                AND ds.EffectiveDate <= cd.DateValue
                AND cd.DateValue < ds.EndDate
-            -- DimTrade copies SK_CompanyID directly from DimSecurity (Clause 4.5.8.2),
-            -- and DimSecurity does not cascade DimCompany SCD2 updates, so check FK existence only.
+            -- DimSecurity cascades DimCompany SCD2 updates, so both are active on cd.DateValue.
             JOIN DimCompany dc
                 ON dt.SK_CompanyID = dc.SK_CompanyID
+               AND dc.EffectiveDate <= cd.DateValue
+               AND cd.DateValue < dc.EndDate
             JOIN DimAccount da
                 ON dt.SK_AccountID = da.SK_AccountID
                AND da.EffectiveDate <= cd.DateValue

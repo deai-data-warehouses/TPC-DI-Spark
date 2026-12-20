@@ -18,7 +18,7 @@ def create_spark_session(
 
     master_val = "local[*]" if options.spark.use_all_cores else "local[4]"
 
-    project_root = Path(__file__).resolve().parents[2]
+    project_root = Path(__file__).resolve().parents[1]
 
     # Absolute paths are used as-is; relative paths resolve against the project root.
     warehouse_path = (project_root / warehouse_path).resolve()

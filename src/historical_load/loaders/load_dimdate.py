@@ -56,4 +56,5 @@ def load_dimdate(
         table_name="DimDate",
         source_view="stg_Date",
         expected_columns=EXPECTED_COLUMNS,
+        not_null_columns=NOT_NULL_COLUMNS,
     )

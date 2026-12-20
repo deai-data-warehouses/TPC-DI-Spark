@@ -100,7 +100,8 @@ def load_factmarkethistory(
         alert_count = (
             spark.table("DImessages")
             .filter(
-                "MessageSource = 'FactMarketHistory' "
+                "BatchID = 1 "
+                "AND MessageSource = 'FactMarketHistory' "
                 "AND MessageType = 'Alert' "
                 "AND MessageText = 'No earnings for company'"
             )
@@ -118,13 +119,50 @@ def load_factmarkethistory(
             )
         logger.info("FactMarketHistory alerts logged to DImessages: %d", alert_count)
 
-        boundary_violations = fmh_df.filter(
-            "NOT (FiftyTwoWeekLow <= DayLow "
-            "AND DayLow <= ClosePrice "
-            "AND ClosePrice <= DayHigh "
-            "AND DayHigh <= FiftyTwoWeekHigh)"
-        ).count()
-        if boundary_violations > 0:
+        issues = spark.sql(
+            """
+            SELECT
+                SUM(CASE WHEN BatchID <> 1 THEN 1 ELSE 0 END) AS non_batch1_count,
+                SUM(
+                    CASE
+                        WHEN NOT (
+                            FiftyTwoWeekLow <= DayLow
+                            AND DayLow <= ClosePrice
+                            AND ClosePrice <= DayHigh
+                            AND DayHigh <= FiftyTwoWeekHigh
+                        )
+                        THEN 1
+                        ELSE 0
+                    END
+                ) AS boundary_violations,
+                (
+                    SELECT COUNT(*)
+                    FROM FactMarketHistory fmh
+                    JOIN DimDate dd
+                        ON fmh.SK_DateID = dd.SK_DateID
+                    JOIN DimSecurity ds
+                        ON fmh.SK_SecurityID = ds.SK_SecurityID
+                       AND ds.EffectiveDate <= dd.DateValue
+                       AND dd.DateValue < ds.EndDate
+                    JOIN DimCompany dc
+                        ON fmh.SK_CompanyID = dc.SK_CompanyID
+                       AND dc.EffectiveDate <= dd.DateValue
+                       AND dd.DateValue < dc.EndDate
+                ) AS joined_count
+            FROM FactMarketHistory
+            """
+        ).first()
+
+        if issues["non_batch1_count"] > 0:
             raise ValueError(
-                f"FactMarketHistory price boundary invariant violated in {boundary_violations} rows"
+                f"FactMarketHistory has {issues['non_batch1_count']} rows with BatchID <> 1"
+            )
+        if issues["boundary_violations"] > 0:
+            raise ValueError(
+                f"FactMarketHistory price boundary invariant violated in {issues['boundary_violations']} rows"
+            )
+        if issues["joined_count"] != expected_row_count:
+            raise ValueError(
+                f"FactMarketHistory referential/SCD2 join count mismatch: "
+                f"expected {expected_row_count}, got {issues['joined_count']}"
             )

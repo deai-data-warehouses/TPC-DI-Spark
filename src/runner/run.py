@@ -26,7 +26,8 @@ def run():
     if not warehouse_path:
         raise ValueError("SPARK_WAREHOUSE_LOCATION is not set")
 
-    warehouse_path = Path(warehouse_path)
+    project_root = Path(__file__).resolve().parents[2]
+    warehouse_path = (project_root / warehouse_path).resolve()
 
     spark = None
 

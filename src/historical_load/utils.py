@@ -77,9 +77,9 @@ def validate_table(
     spark: SparkSession,
     table_name: str,
     expected_columns: list[str],
-    expected_row_count: int,
+    expected_row_count: int | None = None,
     not_null_columns: list[str] | None = None,
-) -> None:
+) -> int:
     """Validate a loaded warehouse table's existence, schema, row count, and nulls."""
 
     logger.info("Starting %s post-load validation", table_name)
@@ -97,11 +97,14 @@ def validate_table(
         )
 
     actual_row_count = df.count()
-    if actual_row_count != expected_row_count:
-        raise ValueError(
-            f"Invalid {table_name} row count. "
-            f"Expected {expected_row_count}, got {actual_row_count}"
-        )
+    if expected_row_count is not None:
+        if actual_row_count != expected_row_count:
+            raise ValueError(
+                f"Invalid {table_name} row count. "
+                f"Expected {expected_row_count}, got {actual_row_count}"
+            )
+    elif actual_row_count <= 0:
+        raise ValueError(f"Table {table_name} is empty after insert")
 
     cols_to_check = expected_columns if not_null_columns is None else not_null_columns
     if cols_to_check:
@@ -127,6 +130,127 @@ def validate_table(
         actual_row_count,
         len(actual_columns),
     )
+    return actual_row_count
+
+
+def validate_scd2_dimension(
+    spark: SparkSession,
+    table_name: str,
+    sk_column: str,
+    nk_column: str,
+    expected_distinct_keys: int | None = None,
+    expected_batch_id: int | None = 1,
+) -> int:
+    """Validate SCD Type 2 invariants (keys, BatchID, IsCurrent, continuity, no overlaps)."""
+    batch_expr = (
+        f"SUM(CASE WHEN BatchID <> {int(expected_batch_id)} THEN 1 ELSE 0 END)"
+        if expected_batch_id is not None
+        else "0"
+    )
+    metrics = spark.sql(
+        f"""
+        SELECT
+            COUNT(*) AS row_count,
+            COUNT(DISTINCT `{nk_column}`) AS distinct_nk_count,
+            COUNT(*) - COUNT(DISTINCT `{sk_column}`) AS duplicate_sk_count,
+            SUM(CASE WHEN EffectiveDate >= EndDate THEN 1 ELSE 0 END) AS invalid_date_range_count,
+            SUM(CASE WHEN (EndDate = DATE('9999-12-31')) <> IsCurrent THEN 1 ELSE 0 END) AS iscurrent_mismatch_count,
+            {batch_expr} AS bad_batch_count
+        FROM `{table_name}`
+        """
+    ).first()
+
+    row_count = metrics["row_count"]
+    if row_count <= 0:
+        raise ValueError(f"Table {table_name} is empty after insert")
+    if (
+        expected_distinct_keys is not None
+        and metrics["distinct_nk_count"] != expected_distinct_keys
+    ):
+        raise ValueError(
+            f"{table_name} distinct {nk_column} count mismatch: "
+            f"expected {expected_distinct_keys}, got {metrics['distinct_nk_count']}"
+        )
+    if metrics["duplicate_sk_count"] > 0:
+        raise ValueError(
+            f"{table_name} has {metrics['duplicate_sk_count']} duplicate {sk_column} values"
+        )
+    if metrics["invalid_date_range_count"] > 0:
+        raise ValueError(
+            f"{table_name} has {metrics['invalid_date_range_count']} rows with EffectiveDate >= EndDate"
+        )
+    if metrics["iscurrent_mismatch_count"] > 0:
+        raise ValueError(
+            f"{table_name} has {metrics['iscurrent_mismatch_count']} rows where IsCurrent disagrees with EndDate"
+        )
+    if metrics["bad_batch_count"] > 0:
+        raise ValueError(
+            f"{table_name} has {metrics['bad_batch_count']} rows with BatchID <> {expected_batch_id}"
+        )
+
+    scd2_issues = spark.sql(
+        f"""
+        SELECT
+            (
+                SELECT COUNT(*)
+                FROM (
+                    SELECT `{nk_column}`, EffectiveDate
+                    FROM `{table_name}`
+                    GROUP BY `{nk_column}`, EffectiveDate
+                    HAVING COUNT(*) > 1
+                )
+            ) AS duplicate_nk_day,
+            (
+                SELECT COUNT(*)
+                FROM (
+                    SELECT `{nk_column}`
+                    FROM `{table_name}`
+                    GROUP BY `{nk_column}`
+                    HAVING SUM(CASE WHEN IsCurrent THEN 1 ELSE 0 END) <> 1
+                )
+            ) AS bad_current_per_nk,
+            (
+                SELECT (SELECT COUNT(*) FROM `{table_name}`) - (
+                    (
+                        SELECT COUNT(*)
+                        FROM `{table_name}` a
+                        JOIN `{table_name}` b
+                            ON a.`{nk_column}` = b.`{nk_column}`
+                           AND a.EndDate = b.EffectiveDate
+                    )
+                    + (SELECT COUNT(*) FROM `{table_name}` WHERE EndDate = DATE('9999-12-31'))
+                )
+            ) AS unaligned_enddate_count,
+            (
+                SELECT COUNT(*)
+                FROM `{table_name}` a
+                JOIN `{table_name}` b
+                    ON a.`{nk_column}` = b.`{nk_column}`
+                   AND a.`{sk_column}` <> b.`{sk_column}`
+                   AND a.EffectiveDate >= b.EffectiveDate
+                   AND a.EffectiveDate < b.EndDate
+            ) AS overlap_count
+        """
+    ).first()
+
+    if scd2_issues["duplicate_nk_day"] > 0:
+        raise ValueError(
+            f"{table_name} has {scd2_issues['duplicate_nk_day']} duplicate ({nk_column}, EffectiveDate) pairs"
+        )
+    if scd2_issues["bad_current_per_nk"] > 0:
+        raise ValueError(
+            f"{table_name} has {scd2_issues['bad_current_per_nk']} entities without exactly one IsCurrent=TRUE row"
+        )
+    if scd2_issues["unaligned_enddate_count"] != 0:
+        raise ValueError(
+            f"{table_name} EndDate alignment check failed (diff={scd2_issues['unaligned_enddate_count']})"
+        )
+    if scd2_issues["overlap_count"] > 0:
+        raise ValueError(
+            f"{table_name} has {scd2_issues['overlap_count']} overlapping SCD2 date ranges"
+        )
+
+    return row_count
 
 
 def load_table_from_sql(
@@ -137,6 +261,7 @@ def load_table_from_sql(
     table_name: str,
     source_view: str,
     expected_columns: list[str],
+    not_null_columns: list[str] | None = None,
 ) -> None:
     """Execute create/insert SQL scripts for a 1:1 table and validate when debugging."""
 
@@ -158,4 +283,5 @@ def load_table_from_sql(
             table_name=table_name,
             expected_columns=expected_columns,
             expected_row_count=expected_row_count,
+            not_null_columns=not_null_columns,
         )

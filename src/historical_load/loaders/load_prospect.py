@@ -92,3 +92,33 @@ def load_prospect(
                 f"DImessages status mismatch for Prospect: expected 1 row with "
                 f"MessageData='{expected_row_count}', got {status_rows}"
             )
+
+        issues = spark.sql(
+            """
+            SELECT
+                SUM(CASE WHEN BatchID <> 1 THEN 1 ELSE 0 END) AS non_batch1_count,
+                SUM(CASE WHEN SK_RecordDateID < SK_UpdateDateID THEN 1 ELSE 0 END) AS inverted_date_count,
+                (SELECT COUNT(*) FROM Prospect) - (
+                    SELECT COUNT(*)
+                    FROM Prospect p
+                    JOIN DimDate dr
+                        ON p.SK_RecordDateID = dr.SK_DateID
+                    JOIN DimDate du
+                        ON p.SK_UpdateDateID = du.SK_DateID
+                ) AS bad_date_fk_count
+            FROM Prospect
+            """
+        ).first()
+
+        if issues["non_batch1_count"] > 0:
+            raise ValueError(
+                f"Prospect has {issues['non_batch1_count']} rows with BatchID <> 1"
+            )
+        if issues["inverted_date_count"] > 0:
+            raise ValueError(
+                f"Prospect has {issues['inverted_date_count']} rows with SK_RecordDateID < SK_UpdateDateID"
+            )
+        if issues["bad_date_fk_count"] != 0:
+            raise ValueError(
+                f"Prospect has {issues['bad_date_fk_count']} rows failing DimDate FK"
+            )

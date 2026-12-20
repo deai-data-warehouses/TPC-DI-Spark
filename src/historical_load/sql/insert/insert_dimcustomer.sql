@@ -109,13 +109,15 @@ WITH filtered_actions AS (
         TRIM(Customer.ContactInfo.C_ALT_EMAIL) AS Email2,
         TRIM(Customer.TaxInfo.C_NAT_TX_ID) AS NationalTaxID,
         TRIM(Customer.TaxInfo.C_LCL_TX_ID) AS LocalTaxID,
-        CAST(TO_TIMESTAMP(ActionTS) AS DATE) AS EffectiveDate
+        CAST(TO_TIMESTAMP(ActionTS) AS DATE) AS EffectiveDate,
+        ActionSeq
     FROM stg_customermgmt
     WHERE ActionType IN ('NEW', 'UPDCUST', 'INACT')
 ),
 scd_filled AS (
     SELECT
         ActionTS,
+        ActionSeq,
         CustomerID,
         NULLIF(LAST_VALUE(TaxID, TRUE) OVER w, '') AS TaxID,
         StatusID,
@@ -142,18 +144,37 @@ scd_filled AS (
         NULLIF(LAST_VALUE(Email2, TRUE) OVER w, '') AS Email2,
         NULLIF(LAST_VALUE(NationalTaxID, TRUE) OVER w, '') AS NationalTaxID,
         NULLIF(LAST_VALUE(LocalTaxID, TRUE) OVER w, '') AS LocalTaxID,
-        EffectiveDate,
-        COALESCE(
-            LEAD(EffectiveDate) OVER (PARTITION BY CustomerID ORDER BY TO_TIMESTAMP(ActionTS), ActionTS),
-            DATE('9999-12-31')
-        ) AS EndDate,
-        LEAD(ActionTS) OVER (PARTITION BY CustomerID ORDER BY TO_TIMESTAMP(ActionTS), ActionTS) IS NULL AS IsCurrent
+        EffectiveDate
     FROM filtered_actions
     WINDOW w AS (
         PARTITION BY CustomerID
-        ORDER BY TO_TIMESTAMP(ActionTS), ActionTS
+        ORDER BY TO_TIMESTAMP(ActionTS), ActionSeq
         ROWS BETWEEN UNBOUNDED PRECEDING AND CURRENT ROW
     )
+),
+daily_scd AS (
+    -- Spec 4.4.1.5: At most one customer version per day; keep the last action of the day.
+    SELECT *
+    FROM (
+        SELECT
+            *,
+            ROW_NUMBER() OVER (
+                PARTITION BY CustomerID, EffectiveDate
+                ORDER BY TO_TIMESTAMP(ActionTS) DESC, ActionSeq DESC
+            ) AS rn_day
+        FROM scd_filled
+    )
+    WHERE rn_day = 1
+),
+customer_versions AS (
+    SELECT
+        *,
+        COALESCE(
+            LEAD(EffectiveDate) OVER (PARTITION BY CustomerID ORDER BY EffectiveDate),
+            DATE('9999-12-31')
+        ) AS EndDate,
+        LEAD(EffectiveDate) OVER (PARTITION BY CustomerID ORDER BY EffectiveDate) IS NULL AS IsCurrent
+    FROM daily_scd
 ),
 prospect_parsed AS (
     SELECT
@@ -208,7 +229,7 @@ INSERT INTO DimCustomer (
     EndDate
 )
 SELECT
-    CAST(ROW_NUMBER() OVER (ORDER BY c.CustomerID, TO_TIMESTAMP(c.ActionTS), c.ActionTS) AS BIGINT) AS SK_CustomerID,
+    CAST(ROW_NUMBER() OVER (ORDER BY c.CustomerID, c.EffectiveDate) AS BIGINT) AS SK_CustomerID,
     c.CustomerID,
     c.TaxID,
     -- Spec 4.5.4.3 / StatusType: Status is 'Active' (NEW/UPDCUST) or 'Inactive' (INACT)
@@ -250,7 +271,7 @@ SELECT
     1 AS BatchID,
     c.EffectiveDate,
     c.EndDate
-FROM scd_filled c
+FROM customer_versions c
 JOIN StatusType st
     ON c.StatusID = st.ST_ID
 LEFT JOIN TaxRate nat_tx

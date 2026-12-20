@@ -33,3 +33,40 @@ def load_financial(
         source_view="stg_finwire_fin",
         expected_columns=EXPECTED_COLUMNS,
     )
+
+    if settings.run.debugging:
+        issues = spark.sql(
+            """
+            SELECT
+                SUM(CASE WHEN FI_QTR NOT IN (1, 2, 3, 4) THEN 1 ELSE 0 END) AS invalid_qtr_count,
+                SUM(
+                    CASE
+                        WHEN FI_YEAR <> YEAR(FI_QTR_START_DATE)
+                          OR MONTH(FI_QTR_START_DATE) <> (FI_QTR - 1) * 3 + 1
+                          OR DAY(FI_QTR_START_DATE) <> 1
+                        THEN 1
+                        ELSE 0
+                    END
+                ) AS invalid_qtr_start_count,
+                (SELECT COUNT(*) FROM Financial) - (
+                    SELECT COUNT(*)
+                    FROM Financial f
+                    JOIN DimCompany dc
+                        ON f.SK_CompanyID = dc.SK_CompanyID
+                ) AS bad_company_fk_count
+            FROM Financial
+            """
+        ).first()
+
+        if issues["invalid_qtr_count"] > 0:
+            raise ValueError(
+                f"Financial has {issues['invalid_qtr_count']} rows with invalid FI_QTR"
+            )
+        if issues["invalid_qtr_start_count"] > 0:
+            raise ValueError(
+                f"Financial has {issues['invalid_qtr_start_count']} rows with invalid FI_QTR_START_DATE"
+            )
+        if issues["bad_company_fk_count"] != 0:
+            raise ValueError(
+                f"Financial has {issues['bad_company_fk_count']} rows failing DimCompany SK_CompanyID FK"
+            )

@@ -39,4 +39,5 @@ def load_dimtime(
         table_name="DimTime",
         source_view="stg_Time",
         expected_columns=EXPECTED_COLUMNS,
+        not_null_columns=NOT_NULL_COLUMNS,
     )

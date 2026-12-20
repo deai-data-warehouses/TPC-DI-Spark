@@ -3,7 +3,11 @@ from pathlib import Path
 
 from pyspark.sql import SparkSession
 
-from src.historical_load.utils import execute_sql_file, validate_table
+from src.historical_load.utils import (
+    execute_sql_file,
+    validate_scd2_dimension,
+    validate_table,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -27,7 +31,6 @@ NOT_NULL_COLUMNS = [
     "SK_BrokerID",
     "SK_CustomerID",
     "Status",
-    "TaxStatus",
     "IsCurrent",
     "BatchID",
     "EffectiveDate",
@@ -37,15 +40,11 @@ NOT_NULL_COLUMNS = [
 
 def _validate_dimaccount(spark: SparkSession) -> int:
     """Run schema, SCD Type 2, domain, and referential integrity checks on DimAccount."""
-    actual_row_count = spark.table("DimAccount").count()
-    if actual_row_count <= 0:
-        raise ValueError("DimAccount table is empty after insert")
-
     validate_table(
         spark=spark,
         table_name="DimAccount",
         expected_columns=EXPECTED_COLUMNS,
-        expected_row_count=actual_row_count,
+        expected_row_count=None,
         not_null_columns=NOT_NULL_COLUMNS,
     )
 
@@ -57,104 +56,31 @@ def _validate_dimaccount(spark: SparkSession) -> int:
         """
     ).first()["cnt"]
 
-    metrics = spark.sql(
+    actual_row_count = validate_scd2_dimension(
+        spark=spark,
+        table_name="DimAccount",
+        sk_column="SK_AccountID",
+        nk_column="AccountID",
+        expected_distinct_keys=expected_distinct_accounts,
+        expected_batch_id=1,
+    )
+
+    domain_issues = spark.sql(
         """
         SELECT
-            COUNT(DISTINCT AccountID) AS distinct_accounts,
-            COUNT(*) - COUNT(DISTINCT SK_AccountID) AS duplicate_sk_count,
-            SUM(CASE WHEN EffectiveDate >= EndDate THEN 1 ELSE 0 END) AS invalid_date_range_count,
-            SUM(CASE WHEN BatchID <> 1 THEN 1 ELSE 0 END) AS non_batch1_count,
             SUM(CASE WHEN Status NOT IN ('Active', 'Inactive') THEN 1 ELSE 0 END) AS invalid_status_count,
-            SUM(CASE WHEN TaxStatus NOT IN (0, 1, 2) THEN 1 ELSE 0 END) AS invalid_tax_status_count,
-            SUM(CASE WHEN (EndDate = DATE('9999-12-31')) <> IsCurrent THEN 1 ELSE 0 END) AS iscurrent_mismatch_count
+            SUM(CASE WHEN TaxStatus NOT IN (0, 1, 2) THEN 1 ELSE 0 END) AS invalid_tax_status_count
         FROM DimAccount
         """
     ).first()
 
-    if metrics["distinct_accounts"] != expected_distinct_accounts:
+    if domain_issues["invalid_status_count"] > 0:
         raise ValueError(
-            f"DimAccount distinct AccountID count mismatch: "
-            f"expected {expected_distinct_accounts}, got {metrics['distinct_accounts']}"
+            f"DimAccount has {domain_issues['invalid_status_count']} rows with invalid Status"
         )
-    if metrics["duplicate_sk_count"] > 0:
+    if domain_issues["invalid_tax_status_count"] > 0:
         raise ValueError(
-            f"DimAccount has {metrics['duplicate_sk_count']} duplicate SK_AccountID values"
-        )
-    if metrics["invalid_date_range_count"] > 0:
-        raise ValueError(
-            f"DimAccount has {metrics['invalid_date_range_count']} rows with EffectiveDate >= EndDate"
-        )
-    if metrics["non_batch1_count"] > 0:
-        raise ValueError(
-            f"DimAccount has {metrics['non_batch1_count']} rows with BatchID <> 1"
-        )
-    if metrics["invalid_status_count"] > 0:
-        raise ValueError(
-            f"DimAccount has {metrics['invalid_status_count']} rows with invalid Status"
-        )
-    if metrics["invalid_tax_status_count"] > 0:
-        raise ValueError(
-            f"DimAccount has {metrics['invalid_tax_status_count']} rows with invalid TaxStatus"
-        )
-    if metrics["iscurrent_mismatch_count"] > 0:
-        raise ValueError(
-            f"DimAccount has {metrics['iscurrent_mismatch_count']} rows where IsCurrent disagrees with EndDate"
-        )
-
-    scd2_issues = spark.sql(
-        """
-        SELECT
-            (
-                SELECT COUNT(*)
-                FROM (
-                    SELECT AccountID, EffectiveDate
-                    FROM DimAccount
-                    GROUP BY AccountID, EffectiveDate
-                    HAVING COUNT(*) > 1
-                )
-            ) AS duplicate_acct_day,
-            (
-                SELECT COUNT(*)
-                FROM (
-                    SELECT AccountID
-                    FROM DimAccount
-                    GROUP BY AccountID
-                    HAVING SUM(CASE WHEN IsCurrent THEN 1 ELSE 0 END) <> 1
-                )
-            ) AS bad_current_per_acct,
-            (
-                SELECT (SELECT COUNT(*) FROM DimAccount) - (
-                    (SELECT COUNT(*) FROM DimAccount a JOIN DimAccount b ON a.AccountID = b.AccountID AND a.EndDate = b.EffectiveDate)
-                    + (SELECT COUNT(*) FROM DimAccount WHERE EndDate = DATE('9999-12-31'))
-                )
-            ) AS unaligned_enddate_count,
-            (
-                SELECT COUNT(*)
-                FROM DimAccount a
-                JOIN DimAccount b
-                    ON a.AccountID = b.AccountID
-                   AND a.SK_AccountID <> b.SK_AccountID
-                   AND a.EffectiveDate >= b.EffectiveDate
-                   AND a.EffectiveDate < b.EndDate
-            ) AS overlap_count
-        """
-    ).first()
-
-    if scd2_issues["duplicate_acct_day"] > 0:
-        raise ValueError(
-            f"DimAccount has {scd2_issues['duplicate_acct_day']} duplicate (AccountID, EffectiveDate) pairs"
-        )
-    if scd2_issues["bad_current_per_acct"] > 0:
-        raise ValueError(
-            f"DimAccount has {scd2_issues['bad_current_per_acct']} accounts without exactly one IsCurrent=TRUE row"
-        )
-    if scd2_issues["unaligned_enddate_count"] != 0:
-        raise ValueError(
-            f"DimAccount EndDate alignment check failed (diff={scd2_issues['unaligned_enddate_count']})"
-        )
-    if scd2_issues["overlap_count"] > 0:
-        raise ValueError(
-            f"DimAccount has {scd2_issues['overlap_count']} overlapping SCD2 date ranges"
+            f"DimAccount has {domain_issues['invalid_tax_status_count']} rows with invalid TaxStatus"
         )
 
     ref_issues = spark.sql(

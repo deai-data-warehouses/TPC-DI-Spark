@@ -3,7 +3,11 @@ from pathlib import Path
 
 from pyspark.sql import SparkSession
 
-from src.historical_load.utils import execute_sql_file, validate_table
+from src.historical_load.utils import (
+    execute_sql_file,
+    validate_scd2_dimension,
+    validate_table,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -67,11 +71,22 @@ def load_dimcustomer(
 ) -> None:
     """Load the DimCustomer dimension table into the Data Warehouse."""
     if settings.run.debugging:
-        expected_row_count = (
-            spark.table("stg_customermgmt")
-            .filter("ActionType IN ('NEW', 'UPDCUST', 'INACT')")
-            .count()
-        )
+        cust_stats = spark.sql(
+            """
+            SELECT
+                COUNT(DISTINCT CAST(Customer.C_ID AS BIGINT)) AS distinct_customers,
+                COUNT(
+                    DISTINCT STRUCT(
+                        CAST(Customer.C_ID AS BIGINT),
+                        CAST(TO_TIMESTAMP(ActionTS) AS DATE)
+                    )
+                ) AS expected_customer_days
+            FROM stg_customermgmt
+            WHERE ActionType IN ('NEW', 'UPDCUST', 'INACT')
+            """
+        ).first()
+        expected_row_count = cust_stats["expected_customer_days"]
+        expected_distinct_customers = cust_stats["distinct_customers"]
 
     logger.info("Starting DimCustomer load")
 
@@ -93,6 +108,55 @@ def load_dimcustomer(
             expected_row_count=expected_row_count,
             not_null_columns=NOT_NULL_COLUMNS,
         )
+
+        validate_scd2_dimension(
+            spark=spark,
+            table_name="DimCustomer",
+            sk_column="SK_CustomerID",
+            nk_column="CustomerID",
+            expected_distinct_keys=expected_distinct_customers,
+            expected_batch_id=1,
+        )
+
+        domain_issues = spark.sql(
+            """
+            SELECT
+                SUM(CASE WHEN Status NOT IN ('Active', 'Inactive') THEN 1 ELSE 0 END) AS invalid_status_count,
+                SUM(CASE WHEN Gender NOT IN ('M', 'F', 'U') THEN 1 ELSE 0 END) AS invalid_gender_count,
+                (SELECT COUNT(*) FROM DimCustomer) - (
+                    SELECT COUNT(*)
+                    FROM DimCustomer c
+                    JOIN TaxRate t
+                        ON c.LocalTaxRateDesc = t.TX_NAME
+                       AND c.LocalTaxRate = t.TX_RATE
+                ) AS bad_local_tax_count,
+                (SELECT COUNT(*) FROM DimCustomer) - (
+                    SELECT COUNT(*)
+                    FROM DimCustomer c
+                    JOIN TaxRate t
+                        ON c.NationalTaxRateDesc = t.TX_NAME
+                       AND c.NationalTaxRate = t.TX_RATE
+                ) AS bad_nat_tax_count
+            FROM DimCustomer
+            """
+        ).first()
+
+        if domain_issues["invalid_status_count"] > 0:
+            raise ValueError(
+                f"DimCustomer has {domain_issues['invalid_status_count']} rows with invalid Status"
+            )
+        if domain_issues["invalid_gender_count"] > 0:
+            raise ValueError(
+                f"DimCustomer has {domain_issues['invalid_gender_count']} rows with invalid Gender"
+            )
+        if domain_issues["bad_local_tax_count"] != 0:
+            raise ValueError(
+                f"DimCustomer has {domain_issues['bad_local_tax_count']} rows failing LocalTaxRate FK check"
+            )
+        if domain_issues["bad_nat_tax_count"] != 0:
+            raise ValueError(
+                f"DimCustomer has {domain_issues['bad_nat_tax_count']} rows failing NationalTaxRate FK check"
+            )
 
         # Verify Spec 4.5.4.4 (Invalid customer tier) and Spec 4.5.4.5 (DOB out of range) alert counts.
         expected_tier_alerts = (

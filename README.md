@@ -18,16 +18,16 @@ The source data is **not included in the repo** (`data/` is gitignored). To gene
 docker/digen/generate.sh 3    # scale factor >= 3; output goes to data/sf_3/
 ```
 
-This requires Docker and the `Tools/` directory (DIGen + PDGF), which is **not tracked in git** — obtain it separately and place it at the repository root. After generating, point `HISTORICAL_LOAD_SOURCE_FILES_PATH` in `.env` at the batch directory you want to load (the historical load uses Batch 1; the template example uses `data/generated/sf3/Batch1`).
+This requires Docker and the `Tools/` directory (DIGen + PDGF), which is **not tracked in git** — obtain it separately and place it at the repository root. After generating, set `HISTORICAL_LOAD_SOURCE_FILES_PATH` in `.env` to the Batch 1 directory (e.g. `data/sf_3/Batch1`).
 
-See [docs/1.SetUp.md](docs/1.SetUp.md) for more setup details.
+See [docs/usage/1.SetUp.md](docs/usage/1.SetUp.md) for more setup details.
 
 ## Running the pipeline
 
-From the repository root, with the virtual environment active:
+From the repository root, run with `uv` (or with the virtual environment active):
 
 ```bash
-python -m src.runner.run
+uv run python -m src.runner.run
 ```
 
 Run it as a module (`-m`) from the repo root — the imports (`src...`, `config...`) are resolved from there, so executing the file directly by path fails with `ModuleNotFoundError`.
@@ -37,19 +37,20 @@ Configuration comes from `.env` (created from `.env.template` during setup):
 | Variable | Purpose |
 |---|---|
 | `SPARK_WAREHOUSE_LOCATION` | Warehouse directory (required); deleted and recreated at the start of every run |
-| `HISTORICAL_LOAD_SOURCE_FILES_PATH` | Directory with the TPC-DI source files |
+| `HISTORICAL_LOAD_SOURCE_FILES_PATH` | Directory with the TPC-DI Batch 1 source files |
 | `HISTORICAL_LOAD_SCHEMA_SCRIPTS_PATH` | Directory with the table-creation SQL scripts |
 | `HISTORICAL_LOAD_INSERT_SCRIPTS_PATH` | Directory with the insert/transformation SQL scripts |
 
 ## Pipeline steps
 
-`run()` (`src/tpc_di_spark/runner/run.py`) executes five steps, in order:
+`run()` (`src/runner/run.py`) executes six steps, in order:
 
-1. **Reset warehouse** — deletes and recreates `SPARK_WAREHOUSE_LOCATION` *before* anything else. Every run starts from an empty warehouse, so what you find in `spark-warehouse/` afterwards is exactly the output of the last run — you can inspect it directly (e.g. with `notebooks/read_warehouse_industry.ipynb`).
-2. **Create Spark session** — local Spark session with the warehouse directory, memory and ANSI SQL settings (`spark_session.py`).
-3. **Source loading** — reads the TPC-DI source files and registers them as temporary views (see below).
-4. **Historical load** — creates the warehouse tables from the `stg_` views by executing SQL scripts (`historical_load/`). See [documentation/HistoricalLoad.md](documentation/HistoricalLoad.md) for the code structure and how to add a new table.
-5. **Incremental update** — **not implemented yet**: the call is a stub that only logs a message and does nothing.
+1. **Reset warehouse** — deletes and recreates `SPARK_WAREHOUSE_LOCATION` *before* anything else so every run starts from an empty warehouse.
+2. **Create Spark session** — local Spark session configured with Delta Lake (`DeltaSparkSessionExtension` / `DeltaCatalog`), warehouse directory, memory, and ANSI SQL settings (`src/spark_session.py`).
+3. **Source loading** — reads the TPC-DI Batch 1 source files and registers them as `stg_` temporary views (`src/load_source/`).
+4. **Historical load** — initializes all 20 Delta warehouse table schemas, records the empty `BatchID = 0` validation baseline in `DImessages`, loads the Batch 1 warehouse tables via SQL scripts (`src/historical_load/`), and runs Batch 1 validation (`tpcdi_validation.sql`). See [docs/initial_load/HistoricalLoad.md](docs/initial_load/HistoricalLoad.md) for the code structure and how to add a new table.
+5. **Incremental update** — discovers `Batch2+` directories alongside `HISTORICAL_LOAD_SOURCE_FILES_PATH` and loads their incremental staging views (`src/incremental_update/`); per-table incremental SQL loaders are not implemented yet.
+6. **Audit** — loads DIGen `*_audit.csv` ground-truth files into the `Audit` table (`load_audit`) and runs `tpcdi_audit.sql` (`run_audit`) to log pass/fail checks.
 
 The Spark session is always stopped at the end, even if a step fails.
 
@@ -59,34 +60,36 @@ The Spark session is always stopped at the end, even if a step fails.
 TPC-DI-Spark/
 ├── config/                   # config.toml (source schemas) + Pydantic loader
 ├── docker/digen/             # TPC-DI data generator (Docker)
-├── docs/                     # Guides: setup, config usage, source file schemas
-├── documentation/            # Per-source docs + historical load guide
-├── notebooks/                # Jupyter notebooks (e.g. inspect the warehouse with pandas)
-├── src/tpc_di_spark/
+├── docs/
+│   ├── usage/                # Setup, config usage, source file schemas
+│   ├── initial_load/         # Per-source docs + historical load guide
+│   └── report-notes/         # Implementation notes
+├── notebooks/                # Jupyter notebooks
+├── src/
 │   ├── runner/               # Entry point (run.py) + warehouse reset
 │   ├── load_source/          # Source files -> stg_ temporary views
-│   ├── historical_load/      # Warehouse tables: loaders/ + sql/ scripts
-│   ├── incremental_update/   # Stub — not implemented yet
-│   ├── spark_session.py      # Spark session configuration
+│   ├── historical_load/      # Warehouse tables: loaders/, audit_runner.py, sql/
+│   ├── incremental_update/   # Batch2+ discovery & staging view loader (SQL loaders pending)
+│   ├── spark_session.py      # Spark + Delta Lake session configuration
 │   └── logging_config.py     # Logging setup (called from the entry point)
 ├── data/                     # Generated source data (gitignored)
-└── spark-warehouse/          # Warehouse output (gitignored, reset on every run)
+└── spark-warehouse/          # Delta Lake warehouse output (gitignored, reset on every run)
 ```
 
 ## Source loading
 
-`src/tpc_di_spark/load_source/` reads the TPC-DI source files and registers them as Spark temporary views. All view names use the **`stg_` prefix**:
+`src/load_source/` reads the TPC-DI source files and registers them as Spark temporary views. All view names use the **`stg_` prefix**:
 
 | Loader | Source | Temporary views |
 |---|---|---|
-| `simple_files_loader.py` | `.txt` / `.csv` files | `stg_<filename without extension>` (e.g. `stg_Trade`, `stg_HR`) |
-| `source_loader.py` (`load_xml_files`) | `CustomerMgmt.xml` | `stg_<filename stem, lowercased>` (e.g. `stg_customermgmt`) |
+| `simple_files_loader.py` | `.txt` / `.csv` files (Batch 1 & Batch 2+) | `stg_<filename without extension>` (e.g. `stg_Trade`, `stg_HR`), plus `stg_batch_meta` for Batch 2+ |
+| `xml_loader.py` (`load_xml_files`) | `CustomerMgmt.xml` | `stg_<filename stem, lowercased>` (e.g. `stg_customermgmt`) |
 | `finwire_loader.py` | FINWIRE files | `stg_finwire_<record type>` (`stg_finwire_cmp`, `stg_finwire_sec`, `stg_finwire_fin`) |
 
-All `stg_` columns are `STRING`; type conversions happen later, in the historical-load insert scripts. The file schemas (columns, separators, FINWIRE field widths) are defined in `config/config.toml` — see [docs/3.SourceFilesConfiguration.md](docs/3.SourceFilesConfiguration.md) when adding a new source file.
+Simple file and FINWIRE `stg_` columns are `STRING` (`xml_loader.py` uses nested `STRING` structs/arrays plus `ActionSeq` as `LONG`); type conversions happen later, in the historical-load insert scripts. The file schemas (columns, separators, FINWIRE field widths) are defined in `config/config.toml` — see [docs/usage/3.SourceFilesConfiguration.md](docs/usage/3.SourceFilesConfiguration.md) when adding a new source file.
 
 ## Documentation
 
-- [docs/README.md](docs/README.md) — guides: [setup](docs/1.SetUp.md), [configuration usage](docs/2.ConfigUsage.md), [source file schemas](docs/3.SourceFilesConfiguration.md)
-- [documentation/HistoricalLoad.md](documentation/HistoricalLoad.md) — how the historical load works and how to add a new warehouse table
-- Per-source details of the `stg_` views: [SimpleSourceFiles.md](documentation/SimpleSourceFiles.md), [CustomerMgmtXML.md](documentation/CustomerMgmtXML.md), [Finwire.md](documentation/Finwire.md)
+- [docs/usage/README.md](docs/usage/README.md) — guides: [setup](docs/usage/1.SetUp.md), [configuration usage](docs/usage/2.ConfigUsage.md), [source file schemas](docs/usage/3.SourceFilesConfiguration.md)
+- [docs/initial_load/HistoricalLoad.md](docs/initial_load/HistoricalLoad.md) — how the historical load works and how to add a new warehouse table
+- Per-source details of the `stg_` views: [SimpleSourceFiles.md](docs/initial_load/SimpleSourceFiles.md), [CustomerMgmtXML.md](docs/initial_load/CustomerMgmtXML.md), [Finwire.md](docs/initial_load/Finwire.md)
