@@ -85,10 +85,6 @@ def load_dimcustomer(
     )
     logger.info("DimCustomer data and DImessages alerts inserted successfully")
 
-    # TODO (Spec 4.5.4.3): Once DimAccount is implemented, ensure:
-    #   - UPDCUST triggers a history-tracking update to all current accounts in DimAccount (clause 4.4.1.6)
-    #   - INACT makes all current accounts for that customer inactive in DimAccount (clause 4.5.1.3)
-
     if settings.run.debugging:
         validate_table(
             spark=spark,

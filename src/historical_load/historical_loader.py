@@ -55,7 +55,7 @@ def run_historical_loader(spark: SparkSession, settings: dict) -> None:
     _check_path_exists("HISTORICAL_LOAD_INSERT_SCRIPTS_PATH", insert_path)
     audit_sql_path = Path(schema_path).parent / "audit"
 
-    # Phase 0 (Init): Create all empty DW tables (including create_dimaccount.sql once merged)
+    # Phase 0 (Init): Create all empty DW tables
     # and record the empty BatchID=0 validation baseline + PCR before Batch 1 loads.
     initialize_warehouse_schemas(spark=spark, schema_path=schema_path)
     run_validation(spark=spark, audit_sql_path=audit_sql_path)
@@ -108,7 +108,7 @@ def run_historical_loader(spark: SparkSession, settings: dict) -> None:
     load_dimaccount(
         spark=spark, settings=settings, schema_path=schema_path, insert_path=insert_path
     )
-    # Note: load_dimaccount(...) must run before load_dimtrade(...) once DimAccount is implemented.
+    # DimTrade looks up DimAccount surrogate keys, so DimAccount must load first.
     load_dimtrade(
         spark=spark, settings=settings, schema_path=schema_path, insert_path=insert_path
     )

@@ -6,13 +6,14 @@
 --  - El BrokerID (sale de Customer.Account.CA_B_ID)
 WITH cte_accounts AS (
     SELECT
-        Customer.C_ID AS CustomerID,
-        acct.CA_ID AS AccountID,
-        acct.CA_TAX_ST AS TaxStatus,
-        acct.CA_B_ID AS BrokerID,
+        TRIM(Customer.C_ID) AS CustomerID,
+        TRIM(acct.CA_ID) AS AccountID,
+        TRIM(acct.CA_TAX_ST) AS TaxStatus,
+        TRIM(acct.CA_B_ID) AS BrokerID,
         acct.CA_NAME AS AccountDesc,
         ActionType,
-        TO_TIMESTAMP(ActionTS) AS ActionTS
+        TO_TIMESTAMP(ActionTS) AS ActionTS,
+        ActionSeq
     FROM stg_customermgmt
     LATERAL VIEW explode(Customer.Account) AS acct
     WHERE ActionType IN ('NEW', 'ADDACCT', 'UPDACCT', 'CLOSEACCT')
@@ -24,9 +25,21 @@ cust_accounts AS (
     SELECT
         CustomerID,
         AccountID,
-        MIN(ActionTS) AS AccountCreatedTS
-    FROM cte_accounts
-    GROUP BY CustomerID, AccountID
+        ActionTS AS AccountCreatedTS,
+        ActionSeq AS AccountCreatedSeq
+    FROM (
+        SELECT
+            CustomerID,
+            AccountID,
+            ActionTS,
+            ActionSeq,
+            ROW_NUMBER() OVER (
+                PARTITION BY AccountID
+                ORDER BY ActionTS ASC, ActionSeq ASC
+            ) AS rn
+        FROM cte_accounts
+    )
+    WHERE rn = 1
 ),
 -- Eventos que son de accounts pero que están dentro de los eventos de clientes:
 -- UPDCUST e INACT
@@ -36,7 +49,7 @@ cust_accounts AS (
 -- evento anterior de la cuenta.
 cte_custs AS (
     SELECT
-        cm.Customer.C_ID AS CustomerID,
+        TRIM(cm.Customer.C_ID) AS CustomerID,
         ca.AccountID AS AccountID,
         CAST(NULL AS STRING) AS TaxStatus,
         CAST(NULL AS STRING) AS BrokerID,
@@ -45,10 +58,17 @@ cte_custs AS (
             WHEN 'UPDCUST' THEN 'UPDACCT'
             WHEN 'INACT' THEN 'CLOSEACCT'
         END AS ActionType,
-        TO_TIMESTAMP(cm.ActionTS) AS ActionTS
+        TO_TIMESTAMP(cm.ActionTS) AS ActionTS,
+        cm.ActionSeq AS ActionSeq
     FROM cust_accounts ca JOIN stg_customermgmt cm
-        ON ca.CustomerID = cm.Customer.C_ID
-        AND ca.AccountCreatedTS < TO_TIMESTAMP(cm.ActionTS)
+        ON ca.CustomerID = TRIM(cm.Customer.C_ID)
+       AND (
+           ca.AccountCreatedTS < TO_TIMESTAMP(cm.ActionTS)
+           OR (
+               ca.AccountCreatedTS = TO_TIMESTAMP(cm.ActionTS)
+               AND ca.AccountCreatedSeq < cm.ActionSeq
+           )
+       )
     WHERE cm.ActionType IN ('UPDCUST', 'INACT')
 ),
 -- Todos los eventos de cuenta juntos, vengan de acciones de cuenta o de cliente.
@@ -81,19 +101,19 @@ complete_events AS (
             TRUE
         ) OVER w AS Status,
         ActionType,
-        ActionTS
+        ActionTS,
+        ActionSeq
     FROM account_events
     WINDOW w AS (
         PARTITION BY AccountID
-        ORDER BY ActionTS
+        ORDER BY ActionTS, ActionSeq
         ROWS BETWEEN UNBOUNDED PRECEDING AND CURRENT ROW
     )
 ),
 -- Spec 4.4.1.5: a lo sumo una versión por cuenta por día. Como los valores ya están
 -- rellenados, el último evento del día tiene el estado acumulado de todo el día:
--- quedarse con esa fila no pierde información.
--- TODO (4.4.1.5): si dos eventos tienen el mismo ActionTS, el desempate debería ser
--- el orden en el archivo (no medido en sf3: no hay empates por cuenta).
+-- quedarse con esa fila no pierde información. Si dos eventos tienen el mismo ActionTS,
+-- el desempate usa el orden de aparición en CustomerMgmt.xml (ActionSeq).
 daily_events AS (
     SELECT *
     FROM (
@@ -101,7 +121,7 @@ daily_events AS (
             *,
             ROW_NUMBER() OVER (
                 PARTITION BY AccountID, CAST(ActionTS AS DATE)
-                ORDER BY ActionTS DESC
+                ORDER BY ActionTS DESC, ActionSeq DESC
             ) AS rn
         FROM complete_events
     )
@@ -119,10 +139,10 @@ account_versions AS (
         Status,
         CAST(ActionTS AS DATE) AS EffectiveDate,
         COALESCE(
-            LEAD(CAST(ActionTS AS DATE)) OVER (PARTITION BY AccountID ORDER BY ActionTS),
+            LEAD(CAST(ActionTS AS DATE)) OVER (PARTITION BY AccountID ORDER BY ActionTS, ActionSeq),
             DATE('9999-12-31')
         ) AS EndDate,
-        LEAD(ActionTS) OVER (PARTITION BY AccountID ORDER BY ActionTS) IS NULL AS IsCurrent
+        LEAD(ActionTS) OVER (PARTITION BY AccountID ORDER BY ActionTS, ActionSeq) IS NULL AS IsCurrent
     FROM daily_events
 )
 INSERT INTO DimAccount (
@@ -149,7 +169,7 @@ SELECT
     dc.SK_CustomerID,
     av.Status,
     av.AccountDesc,
-    CAST(av.TaxStatus AS TINYINT) AS TaxStatus,
+    CAST(av.TaxStatus AS INT) AS TaxStatus,
     av.IsCurrent,
     1 AS BatchID,
     av.EffectiveDate,

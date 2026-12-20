@@ -7,6 +7,7 @@ from pathlib import Path
 from pyspark.sql import SparkSession
 from pyspark.sql.types import (
     ArrayType,
+    LongType,
     StringType,
     StructField,
     StructType,
@@ -126,7 +127,7 @@ def _parse_customer_mgmt_xml(file_path):
 
     records = []
 
-    for action in root.findall("{*}Action"):
+    for action_seq, action in enumerate(root.findall("{*}Action"), start=1):
 
         customer = _get_child(action, "Customer")
 
@@ -137,6 +138,7 @@ def _parse_customer_mgmt_xml(file_path):
             "ActionType": action.get("ActionType"),
             "ActionTS": action.get("ActionTS"),
             "Customer": _parse_customer(customer),
+            "ActionSeq": action_seq,
         })
 
     return records
@@ -203,6 +205,7 @@ def get_customer_mgmt_schema():
         StructField("ActionType", string, True),
         StructField("ActionTS", string, True),
         StructField("Customer", customer_schema, True),
+        StructField("ActionSeq", LongType(), False),
     ])
 
 
