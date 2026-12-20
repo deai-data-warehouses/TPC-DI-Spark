@@ -15,7 +15,7 @@ parsed AS (
             SELECT 1
             FROM DimCustomer c
             WHERE c.IsCurrent = TRUE
-              AND c.Status = 'ACTIVE'
+              AND c.Status = 'Active'
               AND UPPER(TRIM(c.FirstName)) = UPPER(TRIM(p.FirstName))
               AND UPPER(TRIM(c.LastName)) = UPPER(TRIM(p.LastName))
               AND UPPER(TRIM(c.AddressLine1)) = UPPER(TRIM(p.AddressLine1))

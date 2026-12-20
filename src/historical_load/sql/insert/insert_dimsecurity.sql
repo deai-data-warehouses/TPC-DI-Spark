@@ -1,11 +1,11 @@
-WITH securities_with_lookups AS ( -- Get the foreign keys from StatusType and DimCompany
+WITH securities_with_lookups AS ( -- Get the natural CompanyID from DimCompany and Status from StatusType
     SELECT
         TRIM(sec.Symbol) AS Symbol,
         TRIM(sec.IssueType) AS Issue,
         st.ST_NAME AS Status,
         NULLIF(TRIM(sec.Name), '') AS Name,
         TRIM(sec.ExID) AS ExchangeID,
-        dc.SK_CompanyID,
+        dc.CompanyID,
         CAST(TRIM(sec.ShOut) AS BIGINT) AS SharesOutstanding,
         TO_DATE(TRIM(sec.FirstTradeDate), 'yyyyMMdd') AS FirstTrade,
         TO_DATE(TRIM(sec.FirstTradeExchg), 'yyyyMMdd') AS FirstTradeOnExchange,
@@ -14,8 +14,8 @@ WITH securities_with_lookups AS ( -- Get the foreign keys from StatusType and Di
         TO_DATE(SUBSTRING(sec.PTS, 1, 8), 'yyyyMMdd') AS EffectiveDate
     FROM stg_finwire_sec sec
     JOIN DimCompany dc
-        ON TO_TIMESTAMP(sec.PTS, 'yyyyMMdd-HHmmss') >= dc.EffectiveDate
-       AND TO_TIMESTAMP(sec.PTS, 'yyyyMMdd-HHmmss') < dc.EndDate
+        ON TO_DATE(SUBSTRING(sec.PTS, 1, 8), 'yyyyMMdd') >= dc.EffectiveDate
+       AND TO_DATE(SUBSTRING(sec.PTS, 1, 8), 'yyyyMMdd') < dc.EndDate
        AND (
             ( -- Can be an ID, 10 digits
                 TRIM(sec.CoNameOrCIK) RLIKE '^[0-9]{10}$'
@@ -52,7 +52,7 @@ securities_with_previous_values AS (
         LAG(Status) OVER w AS prev_Status,
         LAG(Name) OVER w AS prev_Name,
         LAG(ExchangeID) OVER w AS prev_ExchangeID,
-        LAG(SK_CompanyID) OVER w AS prev_SK_CompanyID,
+        LAG(CompanyID) OVER w AS prev_CompanyID,
         LAG(SharesOutstanding) OVER w AS prev_SharesOutstanding,
         LAG(FirstTrade) OVER w AS prev_FirstTrade,
         LAG(FirstTradeOnExchange) OVER w AS prev_FirstTradeOnExchange,
@@ -70,7 +70,7 @@ changed_securities AS ( -- see if anything changed to decide if new record
         Status,
         Name,
         ExchangeID,
-        SK_CompanyID,
+        CompanyID,
         SharesOutstanding,
         FirstTrade,
         FirstTradeOnExchange,
@@ -84,7 +84,7 @@ changed_securities AS ( -- see if anything changed to decide if new record
             AND Status <=> prev_Status
             AND Name <=> prev_Name
             AND ExchangeID <=> prev_ExchangeID
-            AND SK_CompanyID <=> prev_SK_CompanyID
+            AND CompanyID <=> prev_CompanyID
             AND SharesOutstanding <=> prev_SharesOutstanding
             AND FirstTrade <=> prev_FirstTrade
             AND FirstTradeOnExchange <=> prev_FirstTradeOnExchange
@@ -93,12 +93,46 @@ changed_securities AS ( -- see if anything changed to decide if new record
 ),
 security_history AS ( -- Calculate when each changed security version should end
     SELECT
-        *,
-        LEAD(EffectiveDate) OVER (
-            PARTITION BY Symbol
-            ORDER BY EffectiveDate, RecordPTS
-        ) AS next_effective_date -- Last one gives EffectiveDate = NULL, later we coalesce it to 9999
+        Symbol,
+        Issue,
+        Status,
+        Name,
+        ExchangeID,
+        CompanyID,
+        SharesOutstanding,
+        FirstTrade,
+        FirstTradeOnExchange,
+        Dividend,
+        EffectiveDate AS SecEffectiveDate,
+        COALESCE(
+            LEAD(EffectiveDate) OVER (
+                PARTITION BY Symbol
+                ORDER BY EffectiveDate, RecordPTS
+            ),
+            DATE '9999-12-31'
+        ) AS SecEndDate
     FROM changed_securities
+),
+cascaded_security_history AS ( -- Cascade DimCompany SCD2 updates to overlapping DimSecurity intervals
+    SELECT
+        sh.Symbol,
+        sh.Issue,
+        sh.Status,
+        sh.Name,
+        sh.ExchangeID,
+        dc.SK_CompanyID,
+        sh.SharesOutstanding,
+        sh.FirstTrade,
+        sh.FirstTradeOnExchange,
+        sh.Dividend,
+        LEAST(sh.SecEndDate, dc.EndDate) = DATE '9999-12-31' AS IsCurrent,
+        GREATEST(sh.SecEffectiveDate, dc.EffectiveDate) AS EffectiveDate,
+        LEAST(sh.SecEndDate, dc.EndDate) AS EndDate
+    FROM security_history sh
+    JOIN DimCompany dc
+        ON sh.CompanyID = dc.CompanyID
+       AND dc.EffectiveDate < sh.SecEndDate
+       AND dc.EndDate > sh.SecEffectiveDate
 )
 INSERT INTO DimSecurity (
     SK_SecurityID,
@@ -119,7 +153,7 @@ INSERT INTO DimSecurity (
 )
 SELECT
     CAST(ROW_NUMBER() OVER (
-        ORDER BY Symbol, EffectiveDate, RecordPTS
+        ORDER BY Symbol, EffectiveDate
     ) AS BIGINT) AS SK_SecurityID,
     Symbol,
     Issue,
@@ -131,8 +165,8 @@ SELECT
     FirstTrade,
     FirstTradeOnExchange,
     Dividend,
-    next_effective_date IS NULL AS IsCurrent,
+    IsCurrent,
     1 AS BatchID,
     EffectiveDate,
-    COALESCE(next_effective_date, DATE '9999-12-31') AS EndDate -- last one from each Symbol gets 9999-12-31
-FROM security_history;
+    EndDate
+FROM cascaded_security_history;

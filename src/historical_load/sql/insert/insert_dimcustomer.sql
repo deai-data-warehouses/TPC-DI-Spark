@@ -211,8 +211,8 @@ SELECT
     CAST(ROW_NUMBER() OVER (ORDER BY c.CustomerID, TO_TIMESTAMP(c.ActionTS), c.ActionTS) AS BIGINT) AS SK_CustomerID,
     c.CustomerID,
     c.TaxID,
-    -- Spec 4.5.4.3: Status is 'ACTIVE' (NEW/UPDCUST) or 'INACTIVE' (INACT)
-    UPPER(st.ST_NAME) AS Status,
+    -- Spec 4.5.4.3 / StatusType: Status is 'Active' (NEW/UPDCUST) or 'Inactive' (INACT)
+    st.ST_NAME AS Status,
     c.LastName,
     c.FirstName,
     c.MiddleInitial,
