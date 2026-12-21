@@ -16,14 +16,26 @@ services:
     environment:
       # Must match SPARK_WAREHOUSE_LOCATION in src/constant.py.
       SPARK_WAREHOUSE_DIR: ${PWD}/spark-warehouse
+      # Spark event log (jobs, tasks, metrics, SQL plans): kept across restarts.
+      SPARK_EVENTLOG_DIR: ${PWD}/spark-events
       # From .env, e.g. SPARK_MASTER=local[4] and SPARK_DRIVER_MEMORY=6g
       SPARK_MASTER: ${SPARK_MASTER}
       SPARK_DRIVER_MEMORY: ${SPARK_DRIVER_MEMORY}
+      # Same value as mem_limit below: the server exposes it to clients as the
+      # spark.tpcdi.containerMemory conf (recorded in each Airflow DAG run's note).
+      SPARK_CONTAINER_MEMORY: ${SPARK_CONTAINER_MEMORY:-8g}
     # No swap: memswap_limit (RAM + swap) equal to mem_limit leaves 0 swap.
     # The limit must fit the JVM heap (SPARK_DRIVER_MEMORY) plus ~1-2 GB of off-heap
     # (metaspace, threads, network buffers); past it the kernel kills the container (OOM).
     mem_limit: ${SPARK_CONTAINER_MEMORY:-8g}
     memswap_limit: ${SPARK_CONTAINER_MEMORY:-8g}
+    # Healthy once the server accepts connections on its gRPC port: what
+    # `docker compose up --wait` (the Airflow spark_server_up task) waits for.
+    healthcheck:
+      test: ["CMD", "bash", "-c", "echo > /dev/tcp/localhost/15002"]
+      interval: 2s
+      timeout: 2s
+      retries: 150
     ports:
       - "15002:15002" # Spark Connect (gRPC)
       - "4040:4040"   # Spark UI (has a "Connect" tab)

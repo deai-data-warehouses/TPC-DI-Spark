@@ -1,13 +1,16 @@
 import sys
 from pathlib import Path
 
-from airflow.sdk import chain, dag
+from airflow.sdk import dag
 
 # The src.* and config.* packages are imported from the repo root.
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from src.orchestration import historical_load_tasks as t  # noqa: E402
-from src.orchestration.spark_task import DAG_PARAMS  # noqa: E402
+from src.orchestration import audit_tasks as a
+from src.orchestration import historical_load_tasks as t
+from src.orchestration.run_metadata_tasks import record_run_metadata
+from src.orchestration.spark_server_tasks import spark_server_down, spark_server_up
+from src.orchestration.spark_task import DAG_PARAMS
 
 
 @dag(
@@ -19,40 +22,11 @@ from src.orchestration.spark_task import DAG_PARAMS  # noqa: E402
     params=DAG_PARAMS,
 )
 def tpcdi_historical_load():
-    chain(
-        t.reset_warehouse(),
-        # Staging
-        t.load_simple_files(),
-        t.load_xml_files(),
-        t.load_finwire_files(),
-        # Phase 0
-        t.initialize_warehouse_schemas(),
-        # t.run_validation_batch0(),
-        # Transformations: dimension lookups by surrogate key, the order matters.
-        t.load_dimessages(),
-        t.load_industry(),
-        t.load_statustype(),
-        t.load_taxrate(),
-        t.load_tradetype(),
-        t.load_dimdate(),
-        t.load_dimtime(),
-        t.load_dimbroker(),
-        t.load_dimcompany(),
-        t.load_dimsecurity(),
-        t.load_financial(),
-        t.load_dimcustomer(),
-        t.load_prospect(),
-        t.load_factmarkethistory(),
-        t.load_factwatches(),
-        t.load_dimaccount(),
-        t.load_dimtrade(),
-        t.load_factholdings(),
-        t.load_factcashbalances(),
-        # Batch 1 validation and audit
-        # t.run_validation_batch1(),
-        t.load_audit(),
-        t.run_audit(),
-    )
+    # A fresh Spark Connect server per run (own event log, cold start); down is a
+    # teardown: it stops the server even if a task failed.
+    up = spark_server_up().as_setup()
+    down = spark_server_down().as_teardown(setups=up)
+    up >> record_run_metadata() >> t.historical_load() >> a.audit() >> down
 
 
 tpcdi_historical_load()

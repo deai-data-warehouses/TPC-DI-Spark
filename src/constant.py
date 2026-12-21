@@ -15,6 +15,7 @@ DATA_PATH = ROOT / "data"
 
 HISTORICAL_LOAD_SCHEMA_SCRIPTS_PATH = ROOT / "src/historical_load/sql/schema"
 HISTORICAL_LOAD_INSERT_SCRIPTS_PATH = ROOT / "src/historical_load/sql/insert"
+INCREMENTAL_UPDATE_SCRIPTS_PATH = ROOT / "src/incremental_update/sql"
 
 # Audit table DDL/insert, tpcdi_validation.sql, tpcdi_audit.sql and the visibility queries.
 AUDIT_SCRIPTS_PATH = ROOT / "src/audit/sql"

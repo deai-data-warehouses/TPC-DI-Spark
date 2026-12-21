@@ -1,28 +1,26 @@
 """Historical Load (Batch 1) Airflow tasks: one task per pipeline step.
 
-The DAGs in dags/ only declare the dependencies between these tasks, e.g.:
+The task groups at the end (historical_load, historical_load_parallel) declare the
+dependencies between them; the DAGs in dags/ only compose the groups, e.g.:
 
     from src.orchestration import historical_load_tasks as t
 
-    dimdate = t.load_dimdate()
-    dimbroker = t.load_dimbroker()
-    dimdate >> dimbroker
+    record_run_metadata() >> t.historical_load() >> a.audit()
 
-Each task's id is the name it has here.
+Each task's id is the name it has here, prefixed by its group's ("historical.").
 """
 
 import logging
 
+from airflow.sdk import TaskGroup, chain
+
 from config.load_config import settings
 from src.constant import (
-    AUDIT_SCRIPTS_PATH,
     HISTORICAL_LOAD_INSERT_SCRIPTS_PATH,
     HISTORICAL_LOAD_SCHEMA_SCRIPTS_PATH,
     SPARK_WAREHOUSE_LOCATION,
     batch_path,
 )
-from src.audit import audit_runner
-from src.audit.load_audit import load_audit as _load_audit
 from src.historical_load.historical_loader import initialize_warehouse_schemas as _initialize_warehouse_schemas
 from src.historical_load.loaders.load_dimaccount import load_dimaccount as _load_dimaccount
 from src.historical_load.loaders.load_dimbroker import load_dimbroker as _load_dimbroker
@@ -48,6 +46,7 @@ from src.historical_load.loaders.load_statustype import load_statustype as _load
 from src.historical_load.loaders.load_taxrate import load_taxrate as _load_taxrate
 from src.historical_load.loaders.load_tradetype import load_tradetype as _load_tradetype
 from src.load_source import finwire_loader, simple_files_loader, xml_loader
+from src.orchestration import audit_tasks as a
 from src.orchestration.spark_task import spark_task
 from src.runner.utils import reset_warehouse as _reset_warehouse_dir
 
@@ -82,15 +81,9 @@ load_simple_files  = spark_task(simple_files_loader.load_simple_files, settings=
 load_xml_files     = spark_task(xml_loader.load_xml_files, settings=settings)
 load_finwire_files = spark_task(finwire_loader.load_finwire_files, settings=settings)
 
-# Phase 0: empty tables and the BatchID = 0 baseline
 initialize_warehouse_schemas = spark_task(
     _initialize_warehouse_schemas,
     schema_path=HISTORICAL_LOAD_SCHEMA_SCRIPTS_PATH
-)
-run_validation_batch0 = spark_task(
-    audit_runner.run_validation,
-    task_id="run_validation_batch0",
-    audit_sql_path=AUDIT_SCRIPTS_PATH,
 )
 
 # Transformations: one task per warehouse table
@@ -114,13 +107,120 @@ load_dimtrade          = spark_task(_load_dimtrade, **TABLE_ARGS)
 load_factholdings      = spark_task(_load_factholdings, **TABLE_ARGS)
 load_factcashbalances  = spark_task(_load_factcashbalances, **TABLE_ARGS)
 
-# Batch 1 validation
-run_validation_batch1 = spark_task(
-    audit_runner.run_validation,
-    task_id="run_validation_batch1",
-    audit_sql_path=AUDIT_SCRIPTS_PATH,
-)
 
-# Audit. run_audit is the last task of the run: it releases the Spark Connect session.
-load_audit = spark_task(_load_audit, settings=settings)
-run_audit  = spark_task(audit_runner.run_audit, release=True, audit_sql_path=AUDIT_SCRIPTS_PATH)
+# Task groups: the whole Batch 1 stage, from the warehouse reset to its validation.
+# Call one inside a DAG to add its tasks; >> on the group binds its first and last tasks.
+
+def historical_load() -> TaskGroup:
+    """Batch 1, one task after the other."""
+    with TaskGroup(group_id="historical") as group:
+        chain(
+            reset_warehouse(),
+            # Staging
+            load_simple_files(),
+            load_xml_files(),
+            load_finwire_files(),
+            # Phase 0
+            initialize_warehouse_schemas(),
+            a.run_validation_batch0(),
+            # Transformations: dimension lookups by surrogate key, the order matters.
+            load_dimessages(),
+            load_industry(),
+            load_statustype(),
+            load_taxrate(),
+            load_tradetype(),
+            load_dimdate(),
+            load_dimtime(),
+            load_dimbroker(),
+            load_dimcompany(),
+            load_dimsecurity(),
+            load_financial(),
+            load_dimcustomer(),
+            load_prospect(),
+            load_factmarkethistory(),
+            load_factwatches(),
+            load_dimaccount(),
+            load_dimtrade(),
+            load_factholdings(),
+            load_factcashbalances(),
+            # Batch 1 validation
+            a.run_validation_batch1(),
+        )
+    return group
+
+
+def historical_load_parallel() -> TaskGroup:
+    """Batch 1, each table after only the staging tasks and tables it reads."""
+    with TaskGroup(group_id="historical") as group:
+        reset = reset_warehouse()
+
+        # Staging (independent of each other) and Phase 0.
+        simple  = load_simple_files()
+        xml     = load_xml_files()      # stg_customermgmt
+        finwire = load_finwire_files()  # stg_finwire_cmp|sec|fin
+        init    = initialize_warehouse_schemas()
+        validation0 = a.run_validation_batch0()
+        reset >> [simple, xml, finwire, init]
+        init  >> validation0
+
+        # Transformations
+        dimessages        = load_dimessages()
+        industry          = load_industry()
+        statustype        = load_statustype()
+        taxrate           = load_taxrate()
+        tradetype         = load_tradetype()
+        dimdate           = load_dimdate()
+        dimtime           = load_dimtime()
+        dimbroker         = load_dimbroker()
+        dimcompany        = load_dimcompany()
+        dimsecurity       = load_dimsecurity()
+        financial         = load_financial()
+        dimcustomer       = load_dimcustomer()
+        prospect          = load_prospect()
+        factmarkethistory = load_factmarkethistory()
+        factwatches       = load_factwatches()
+        dimaccount        = load_dimaccount()
+        dimtrade          = load_dimtrade()
+        factholdings      = load_factholdings()
+        factcashbalances  = load_factcashbalances()
+
+        tables = [
+            dimessages, industry, statustype, taxrate, tradetype, dimdate, dimtime,
+            dimbroker, dimcompany, dimsecurity, financial, dimcustomer, prospect,
+            factmarkethistory, factwatches, dimaccount, dimtrade, factholdings,
+            factcashbalances,
+        ]
+
+        # Each table: validation0 (the BatchID = 0 baseline must count empty tables),
+        # then the staging tasks and the tables its insert_*.sql reads.
+        validation0 >> dimessages
+
+        # The most simple tables
+        [validation0, simple] >> industry         # stg_Industry
+        [validation0, simple] >> statustype       # stg_StatusType
+        [validation0, simple] >> taxrate          # stg_TaxRate
+        [validation0, simple] >> tradetype        # stg_TradeType
+        [validation0, simple] >> dimdate          # stg_Date
+        [validation0, simple] >> dimtime          # stg_Time
+
+        # A little bit more complex (more dependencies)
+        [validation0, simple, dimdate] >> dimbroker        # stg_HR
+
+        # FINWIRE tables
+        [validation0, simple, xml, statustype, taxrate] >> dimcustomer         # stg_customermgmt, stg_Prospect, stg_BatchDate
+        [validation0, xml, dimbroker, dimcustomer] >> dimaccount               # stg_customermgmt
+        [validation0, finwire, industry, statustype] >> dimcompany             # stg_finwire_cmp
+        [validation0, finwire, dimcompany, statustype] >> dimsecurity          # stg_finwire_sec
+        [validation0, finwire, dimcompany] >> financial                        # stg_finwire_fin
+        [validation0, simple, dimcustomer, dimdate] >> prospect                # stg_Prospect, stg_BatchDate
+
+        # Fact tables
+        [validation0, simple, dimaccount, dimsecurity, dimdate, dimtime, statustype, tradetype] >> dimtrade  # stg_Trade, stg_TradeHistory
+        [validation0, simple, dimcompany, dimsecurity, financial, dimdate] >> factmarkethistory  # stg_DailyMarket
+        [validation0, simple, dimtrade] >> factholdings                        # stg_HoldingHistory
+        [validation0, simple, dimaccount, dimdate] >> factcashbalances         # stg_CashTransaction
+        [validation0, simple, dimcustomer, dimsecurity, dimdate] >> factwatches                  # stg_WatchHistory
+
+        # Batch 1 validation, once every table is loaded.
+        tables >> a.run_validation_batch1()
+    return group

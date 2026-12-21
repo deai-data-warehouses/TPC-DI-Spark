@@ -3,7 +3,7 @@ from pathlib import Path
 
 from pyspark.sql import SparkSession
 
-from src.constant import INCREMENTAL_BATCH_IDS, batch_path
+from src.constant import INCREMENTAL_BATCH_IDS, INCREMENTAL_UPDATE_SCRIPTS_PATH, batch_path
 from src.audit.audit_runner import run_validation
 from src.incremental_update.loaders.load_dimaccount import load_dimaccount
 from src.incremental_update.loaders.load_dimcustomer import load_dimcustomer
@@ -128,7 +128,7 @@ def run_incremental_update(
     audit_sql_path: str | Path | None = None,
 ) -> None:
     """Process the incremental batches (Batch 2, then Batch 3) in order."""
-    sql_path = Path(__file__).parent / "sql"
+    sql_path = INCREMENTAL_UPDATE_SCRIPTS_PATH
 
     for batch_id in INCREMENTAL_BATCH_IDS:
         _drop_incremental_temp_views(spark=spark, settings=settings)

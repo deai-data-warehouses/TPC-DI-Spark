@@ -41,15 +41,36 @@ def run_validation(spark: SparkSession, audit_sql_path: str | Path) -> int:
     return int(batch_id)
 
 
-def run_audit(spark: SparkSession, audit_sql_path: str | Path) -> DataFrame:
+class AuditFailedError(RuntimeError):
+    """tpcdi_audit.sql returned at least one check whose Result is not 'OK'."""
+
+
+# Checks that can only pass after Batch 2 and 3: they count the batches in DImessages.
+# A run without the Incremental Update (historical load only) expects them to fail.
+CHECKS_REQUIRING_ALL_BATCHES = (
+    "DImessages batches",
+    "DImessages Phase complete records",
+)
+
+
+def run_audit(
+    spark: SparkSession,
+    audit_sql_path: str | Path,
+    allowed_non_ok: tuple[str, ...] = (),
+) -> DataFrame:
     """Execute tpcdi_audit.sql against Audit and DImessages, logging a pass/fail summary.
 
     Args:
         spark: Active SparkSession with all DW tables and the ``Audit`` table loaded.
         audit_sql_path: Directory containing ``tpcdi_audit.sql``.
+        allowed_non_ok: Test names whose non-OK result is expected (logged, not raised),
+            e.g. ``CHECKS_REQUIRING_ALL_BATCHES`` for a historical-only run.
 
     Returns:
         DataFrame with columns ``(Test, Batch, Result, Description)``.
+
+    Raises:
+        AuditFailedError: if any check other than ``allowed_non_ok`` is not 'OK'.
     """
     audit_file = Path(audit_sql_path) / "tpcdi_audit.sql"
     if not audit_file.is_file():
@@ -65,21 +86,32 @@ def run_audit(spark: SparkSession, audit_sql_path: str | Path) -> DataFrame:
     rows = result_df.collect()
 
     ok_rows = [r for r in rows if r["Result"] == "OK"]
-    failed_rows = [r for r in rows if r["Result"] != "OK"]
+    expected_rows = [r for r in rows if r["Result"] != "OK" and r["Test"] in allowed_non_ok]
+    failed_rows = [r for r in rows if r["Result"] != "OK" and r["Test"] not in allowed_non_ok]
 
     logger.info(
-        "========== TPC-DI Audit Summary: %d/%d checks OK, %d non-OK ==========",
-        len(ok_rows),
+        "========== TPC-DI Audit Summary: %d checks run, %d OK, %d non-OK "
+        "(%d expected for this run) ==========",
         len(rows),
-        len(failed_rows),
+        len(ok_rows),
+        len(failed_rows) + len(expected_rows),
+        len(expected_rows),
     )
+    for r in expected_rows:
+        logger.info(
+            "AUDIT NON-OK (expected) | Test=%s | Batch=%s | Result=%s | %s",
+            r["Test"], r["Batch"], r["Result"], r["Description"],
+        )
     for r in failed_rows:
-        logger.warning(
+        logger.error(
             "AUDIT NON-OK | Test=%s | Batch=%s | Result=%s | %s",
-            r["Test"],
-            r["Batch"],
-            r["Result"],
-            r["Description"],
+            r["Test"], r["Batch"], r["Result"], r["Description"],
+        )
+
+    if failed_rows:
+        failed = "; ".join(f"{r['Test']} (Batch {r['Batch']}): {r['Result']}" for r in failed_rows)
+        raise AuditFailedError(
+            f"TPC-DI audit failed: {len(failed_rows)} of {len(rows)} checks non-OK: {failed}"
         )
 
     return result_df
