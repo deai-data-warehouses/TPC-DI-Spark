@@ -5,6 +5,8 @@ from pathlib import Path
 from pyspark.sql import SparkSession
 
 from src.historical_load.audit_runner import run_validation
+from src.incremental_update.loaders.load_dimaccount import load_dimaccount
+from src.incremental_update.loaders.load_dimcustomer import load_dimcustomer
 from src.incremental_update.loaders.load_prospect_latest_view import (
     load_prospect_latest_view,
 )
@@ -62,8 +64,14 @@ def _run_incremental_batch(
     # Step 1: Effective latest Prospect state (stg_Prospect overlaid onto Prospect).
     load_prospect_latest_view(spark=spark, settings=settings, sql_path=sql_path)
 
+    # Step 2: DimCustomer (Customer.txt + stg_prospect_latest).
+    load_dimcustomer(spark=spark, settings=settings, sql_path=sql_path)
+
+    # Step 3: DimAccount (Account.txt + DimCustomer updates/inactivations).
+    load_dimaccount(spark=spark, settings=settings, sql_path=sql_path)
+
     logger.info(
-        "Batch %d Step 1 (stg_prospect_latest) complete; Steps 2-9 (warehouse table updates) pending",
+        "Batch %d Steps 1-3 (stg_prospect_latest, DimCustomer, DimAccount) complete; Steps 4-9 pending",
         batch_id,
     )
 
