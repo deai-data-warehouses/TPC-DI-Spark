@@ -75,6 +75,8 @@ Tools/
 data/
 spark-warehouse/
 spark-warehouse-dimaccount/
+# Spark event logs (docker-compose.yaml: SPARK_EVENTLOG_DIR)
+spark-events/
 GEMINI.md
 
 # UV

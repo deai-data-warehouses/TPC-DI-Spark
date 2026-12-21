@@ -15,6 +15,10 @@ export HOME=/tmp
 : "${SPARK_DRIVER_MEMORY:?SPARK_DRIVER_MEMORY must be set (compose.yaml)}"
 : "${SPARK_WAREHOUSE_DIR:?SPARK_WAREHOUSE_DIR must be set (compose.yaml)}"
 : "${SPARK_CONTAINER_MEMORY:?SPARK_CONTAINER_MEMORY must be set (compose.yaml)}"
+: "${SPARK_EVENTLOG_DIR:?SPARK_EVENTLOG_DIR must be set (compose.yaml)}"
+
+# Spark fails at startup if the event log directory does not exist.
+mkdir -p "$SPARK_EVENTLOG_DIR"
 
 # G1PeriodicGCInterval: the server outlives each DAG run and an idle JVM never runs a
 # GC, so its heap would stay at its peak. Every 60 s idle, G1 runs a GC and returns
@@ -25,6 +29,12 @@ export HOME=/tmp
 
 # spark.tpcdi.containerMemory is not a Spark setting: it exposes the container's
 # mem_limit to clients, which record it in each Airflow DAG run's note.
+
+# eventLog.*: every job, stage, task (start/end, CPU, GC, shuffle metrics, job tags with
+# the Airflow task_id) and SQL execution (physical plans, AQE's final plan) is written as
+# JSON lines to SPARK_EVENTLOG_DIR, one file per server start. Unlike the Spark UI, it
+# survives restarts: read it with a script or with the Spark History Server.
+# Uncompressed so the file can be read directly.
 
 # retained*: the Spark UI (in memory, lost on restart) keeps only the last 1000 jobs by
 # default, ~1-2 DAG runs. 10000 keeps about the last 15 runs, at the cost of driver heap.
@@ -44,6 +54,9 @@ exec "$SPARK_HOME/sbin/start-connect-server.sh" \
   --conf spark.scheduler.mode=FAIR \
   --conf spark.scheduler.allocation.file=file:///opt/fairscheduler.xml \
   --conf spark.tpcdi.containerMemory="$SPARK_CONTAINER_MEMORY" \
+  --conf spark.eventLog.enabled=true \
+  --conf spark.eventLog.dir="file://$SPARK_EVENTLOG_DIR" \
+  --conf spark.eventLog.compress=false \
   --conf spark.ui.retainedJobs=10000 \
   --conf spark.ui.retainedStages=20000 \
   --conf spark.sql.ui.retainedExecutions=10000 \
