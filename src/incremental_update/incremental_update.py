@@ -7,6 +7,8 @@ from pyspark.sql import SparkSession
 from src.historical_load.audit_runner import run_validation
 from src.incremental_update.loaders.load_dimaccount import load_dimaccount
 from src.incremental_update.loaders.load_dimcustomer import load_dimcustomer
+from src.incremental_update.loaders.load_dimtrade import load_dimtrade
+from src.incremental_update.loaders.load_prospect import load_prospect
 from src.incremental_update.loaders.load_prospect_latest_view import (
     load_prospect_latest_view,
 )
@@ -22,6 +24,7 @@ def _drop_incremental_temp_views(spark: SparkSession, settings) -> None:
     """Drop incremental staging views so a batch cannot read stale views from earlier batches."""
     spark.catalog.dropTempView("stg_batch_meta")
     spark.catalog.dropTempView("stg_prospect_latest")
+    spark.catalog.dropTempView("stg_prospect_merge_counts")
     for source_file_name in settings.incremental_source_files:
         view_name = "stg_" + source_file_name.rsplit(".", 1)[0]
         spark.catalog.dropTempView(view_name)
@@ -70,8 +73,14 @@ def _run_incremental_batch(
     # Step 3: DimAccount (Account.txt + DimCustomer updates/inactivations).
     load_dimaccount(spark=spark, settings=settings, sql_path=sql_path)
 
+    # Step 4: Prospect (Prospect.csv + updated DimCustomer).
+    load_prospect(spark=spark, settings=settings, sql_path=sql_path)
+
+    # Step 5: DimTrade (Trade.txt).
+    load_dimtrade(spark=spark, settings=settings, sql_path=sql_path)
+
     logger.info(
-        "Batch %d Steps 1-3 (stg_prospect_latest, DimCustomer, DimAccount) complete; Steps 4-9 pending",
+        "Batch %d Steps 1-5 (stg_prospect_latest, DimCustomer, DimAccount, Prospect, DimTrade) complete; Steps 6-9 pending",
         batch_id,
     )
 
