@@ -1,7 +1,7 @@
 from config.load_config import settings
 
 from src.audit import audit_runner
-from src.constant import AUDIT_SCRIPTS_PATH
+from src.constant import AUDIT_SCRIPTS_PATH, INCREMENTAL_BATCH_IDS, batch_path
 from src.orchestration.spark_task import spark_task
 from src.audit.load_audit import load_audit as _load_audit
 
@@ -33,6 +33,24 @@ run_validation_batch3 = spark_task(
     audit_sql_path=AUDIT_SCRIPTS_PATH,
 )
 
+def _reload_audit_all_batches(spark, settings):
+    """Audit with the *_audit.csv of Batch 1, 2 and 3, replacing the historical run's rows."""
+    if spark.catalog.tableExists("Audit"):
+        spark.sql("DELETE FROM Audit")
+    _load_audit(
+        spark=spark,
+        settings=settings,
+        batch_dirs=[
+            batch_path(settings.run.scale_factor, batch_id)
+            for batch_id in (1, *INCREMENTAL_BATCH_IDS)
+        ],
+    )
+
+
 # Audit. run_audit is the last task of the run: it releases the Spark Connect session.
 load_audit = spark_task(_load_audit, settings=settings)
+# Incremental update DAG: the Audit table must also hold Batch 2 and 3's expected values.
+load_audit_all_batches = spark_task(
+    _reload_audit_all_batches, task_id="load_audit_all_batches", settings=settings
+)
 run_audit  = spark_task(audit_runner.run_audit, release=True, audit_sql_path=AUDIT_SCRIPTS_PATH)
