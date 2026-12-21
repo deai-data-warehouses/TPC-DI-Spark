@@ -5,6 +5,15 @@ from pathlib import Path
 from pyspark.sql import SparkSession
 
 from src.historical_load.audit_runner import run_validation
+from src.incremental_update.loaders.load_dimaccount import load_dimaccount
+from src.incremental_update.loaders.load_dimcustomer import load_dimcustomer
+from src.incremental_update.loaders.load_dimtrade import load_dimtrade
+from src.incremental_update.loaders.load_factcashbalances import load_factcashbalances
+from src.incremental_update.loaders.load_factholdings import load_factholdings
+from src.incremental_update.loaders.load_prospect import load_prospect
+from src.incremental_update.loaders.load_prospect_latest_view import (
+    load_prospect_latest_view,
+)
 from src.load_source.source_loader import (
     discover_incremental_batch_dirs,
     incremental_source_loader,
@@ -16,6 +25,8 @@ logger = logging.getLogger(__name__)
 def _drop_incremental_temp_views(spark: SparkSession, settings) -> None:
     """Drop incremental staging views so a batch cannot read stale views from earlier batches."""
     spark.catalog.dropTempView("stg_batch_meta")
+    spark.catalog.dropTempView("stg_prospect_latest")
+    spark.catalog.dropTempView("stg_prospect_merge_counts")
     for source_file_name in settings.incremental_source_files:
         view_name = "stg_" + source_file_name.rsplit(".", 1)[0]
         spark.catalog.dropTempView(view_name)
@@ -42,18 +53,42 @@ def _run_incremental_batch(
         batch_dir,
     )
 
-    # Step 3 extension points (execute in TPC-DI dependency order):
-    # 1. DimCustomer (Customer.txt)
-    # 2. DimAccount (Account.txt + DimCustomer updates/inactivations)
-    # 3. Prospect (Prospect.csv)
-    # 4. DimTrade (Trade.txt)
-    # 5. FactCashBalances (CashTransaction.txt)
-    # 6. FactHoldings (HoldingHistory.txt)
-    # 7. FactWatches (WatchHistory.txt)
-    # 8. FactMarketHistory (DailyMarket.txt)
-    _ = (settings, sql_path)
+    # Order | Step / Table                       | Depends On
+    # 0     | Load batch staging views           | none
+    # 1     | stg_prospect_latest (temp view)    | Step 0
+    # 2     | DimCustomer                        | Step 1
+    # 3     | DimAccount                         | Step 2
+    # 4     | Prospect (MERGE)                   | Step 2
+    # 5     | DimTrade                           | Step 3
+    # 6     | FactCashBalances                   | Step 3
+    # 7     | FactHoldings                       | Step 5
+    # 8     | FactWatches                        | Step 2
+    # 9     | FactMarketHistory                  | Step 0
+    # 10    | Batch validation + PCR             | Steps 2–9
+
+    # Step 1: Effective latest Prospect state (stg_Prospect overlaid onto Prospect).
+    load_prospect_latest_view(spark=spark, settings=settings, sql_path=sql_path)
+
+    # Step 2: DimCustomer (Customer.txt + stg_prospect_latest).
+    load_dimcustomer(spark=spark, settings=settings, sql_path=sql_path)
+
+    # Step 3: DimAccount (Account.txt + DimCustomer updates/inactivations).
+    load_dimaccount(spark=spark, settings=settings, sql_path=sql_path)
+
+    # Step 4: Prospect (Prospect.csv + updated DimCustomer).
+    load_prospect(spark=spark, settings=settings, sql_path=sql_path)
+
+    # Step 5: DimTrade (Trade.txt).
+    load_dimtrade(spark=spark, settings=settings, sql_path=sql_path)
+
+    # Step 6: FactCashBalances (CashTransaction.txt).
+    load_factcashbalances(spark=spark, settings=settings, sql_path=sql_path)
+
+    # Step 7: FactHoldings (HoldingHistory.txt).
+    load_factholdings(spark=spark, settings=settings, sql_path=sql_path)
+
     logger.info(
-        "Batch %d staging views loaded; per-table SQL loaders pending Step 3 implementation",
+        "Batch %d Steps 1-7 (stg_prospect_latest, DimCustomer, DimAccount, Prospect, DimTrade, FactCashBalances, FactHoldings) complete; Steps 8-9 pending",
         batch_id,
     )
 
