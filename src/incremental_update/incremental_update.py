@@ -10,6 +10,8 @@ from src.incremental_update.loaders.load_dimcustomer import load_dimcustomer
 from src.incremental_update.loaders.load_dimtrade import load_dimtrade
 from src.incremental_update.loaders.load_factcashbalances import load_factcashbalances
 from src.incremental_update.loaders.load_factholdings import load_factholdings
+from src.incremental_update.loaders.load_factmarkethistory import load_factmarkethistory
+from src.incremental_update.loaders.load_factwatches import load_factwatches
 from src.incremental_update.loaders.load_prospect import load_prospect
 from src.incremental_update.loaders.load_prospect_latest_view import (
     load_prospect_latest_view,
@@ -85,8 +87,14 @@ def _run_incremental_batch(
     # Step 7: FactHoldings (HoldingHistory.txt).
     load_factholdings(spark=spark, settings=settings, sql_path=sql_path)
 
+    # Step 8: FactWatches (WatchHistory.txt).
+    load_factwatches(spark=spark, settings=settings, sql_path=sql_path)
+
+    # Step 9: FactMarketHistory (DailyMarket.txt).
+    load_factmarkethistory(spark=spark, settings=settings, sql_path=sql_path)
+
     logger.info(
-        "Batch %d Steps 1-7 (stg_prospect_latest, DimCustomer, DimAccount, Prospect, DimTrade, FactCashBalances, FactHoldings) complete; Steps 8-9 pending",
+        "Batch %d Steps 1-9 (stg_prospect_latest, DimCustomer, DimAccount, Prospect, DimTrade, FactCashBalances, FactHoldings, FactWatches, FactMarketHistory) complete",
         batch_id,
     )
 

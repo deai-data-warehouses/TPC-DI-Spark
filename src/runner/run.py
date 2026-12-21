@@ -3,7 +3,9 @@ from src.constant import (
     AUDIT_SCRIPTS_PATH,
     HISTORICAL_LOAD_INSERT_SCRIPTS_PATH,
     HISTORICAL_LOAD_SCHEMA_SCRIPTS_PATH,
+    INCREMENTAL_BATCH_IDS,
     SPARK_WAREHOUSE_LOCATION,
+    batch_path,
 )
 from src.historical_load.audit_runner import run_audit
 from src.historical_load.historical_loader import run_historical_loader
@@ -44,14 +46,16 @@ def run():
             audit_sql_path=AUDIT_SCRIPTS_PATH,
         )
 
-        # 6. Load DIGen ground-truth *_audit.csv files and run the TPC-DI audit
-        # suite. It will pass batch_dirs for Batch 1-3 once the incremental
-        # update populates the Batch 2/3 tables.
+        # 6. Load DIGen ground-truth *_audit.csv files and run the TPC-DI audit suite.
         load_audit(
             spark=spark,
             settings=settings,
             schema_path=HISTORICAL_LOAD_SCHEMA_SCRIPTS_PATH,
             insert_path=HISTORICAL_LOAD_INSERT_SCRIPTS_PATH,
+            batch_dirs=[
+                batch_path(settings.run.scale_factor, batch_id)
+                for batch_id in (1, *INCREMENTAL_BATCH_IDS)
+            ],
         )
         run_audit(spark=spark, audit_sql_path=AUDIT_SCRIPTS_PATH)
 
