@@ -14,6 +14,7 @@ export HOME=/tmp
 : "${SPARK_MASTER:?SPARK_MASTER must be set (compose.yaml)}"
 : "${SPARK_DRIVER_MEMORY:?SPARK_DRIVER_MEMORY must be set (compose.yaml)}"
 : "${SPARK_WAREHOUSE_DIR:?SPARK_WAREHOUSE_DIR must be set (compose.yaml)}"
+: "${SPARK_CONTAINER_MEMORY:?SPARK_CONTAINER_MEMORY must be set (compose.yaml)}"
 
 # G1PeriodicGCInterval: the server outlives each DAG run and an idle JVM never runs a
 # GC, so its heap would stay at its peak. Every 60 s idle, G1 runs a GC and returns
@@ -21,6 +22,9 @@ export HOME=/tmp
 # -G1PeriodicGCInvokesConcurrent: make that a full GC. The default concurrent cycle only
 # frees fully empty regions; Spark's dead memory pages (long[]) sit in old regions next
 # to live objects, and only a full GC (or allocation-driven mixed GCs) reclaims them.
+
+# spark.tpcdi.containerMemory is not a Spark setting: it exposes the container's
+# mem_limit to clients, which record it in each Airflow DAG run's note.
 exec "$SPARK_HOME/sbin/start-connect-server.sh" \
   --master "$SPARK_MASTER" \
   --driver-memory "$SPARK_DRIVER_MEMORY" \
@@ -34,4 +38,7 @@ exec "$SPARK_HOME/sbin/start-connect-server.sh" \
   --conf "spark.driver.extraJavaOptions=-XX:MinHeapFreeRatio=10 -XX:MaxHeapFreeRatio=30 -XX:G1PeriodicGCInterval=60000 -XX:-G1PeriodicGCInvokesConcurrent" \
   --conf spark.memory.fraction=0.8 \
   --conf spark.memory.storageFraction=0.3 \
+  --conf spark.scheduler.mode=FAIR \
+  --conf spark.scheduler.allocation.file=file:///opt/fairscheduler.xml \
+  --conf spark.tpcdi.containerMemory="$SPARK_CONTAINER_MEMORY" \
   "$@"

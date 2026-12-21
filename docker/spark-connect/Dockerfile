@@ -33,6 +33,7 @@ RUN cd /tmp \
     && chmod a+w /etc/passwd
 
 COPY entrypoint.sh /opt/tpcdi-entrypoint.sh
+COPY fairscheduler.xml /opt/fairscheduler.xml
 
 USER spark
 EXPOSE 15002 4040
