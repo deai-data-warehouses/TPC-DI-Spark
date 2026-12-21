@@ -56,6 +56,15 @@ load_audit_all_batches = spark_task(
     _reload_audit_all_batches, task_id="load_audit_all_batches", settings=settings
 )
 run_audit  = spark_task(audit_runner.run_audit, release=True, audit_sql_path=AUDIT_SCRIPTS_PATH)
+# Historical-only DAGs: DImessages holds Batch 0 and 1 only, so the checks that count
+# three batches are expected to fail there. Same task_id: one or the other per DAG.
+run_audit_historical_only = spark_task(
+    audit_runner.run_audit,
+    task_id="run_audit",
+    release=True,
+    audit_sql_path=AUDIT_SCRIPTS_PATH,
+    allowed_non_ok=audit_runner.CHECKS_REQUIRING_ALL_BATCHES,
+)
 
 
 # Task group: the last stage of every DAG run (run_audit releases the session).
@@ -67,6 +76,8 @@ def audit(all_batches: bool = False) -> TaskGroup:
     Incremental Update), not only Batch 1's.
     """
     with TaskGroup(group_id="audit") as group:
-        load = load_audit_all_batches() if all_batches else load_audit()
-        load >> run_audit()
+        if all_batches:
+            load_audit_all_batches() >> run_audit()
+        else:
+            load_audit() >> run_audit_historical_only()
     return group
