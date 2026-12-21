@@ -3029,7 +3029,7 @@ dependencies = [
 
 [package.metadata]
 requires-dist = [
-    { name = "apache-airflow", specifier = ">=3.4.1" },
+    { name = "apache-airflow", specifier = ">=3.1" },
     { name = "delta-spark", specifier = ">=4.5.0" },
     { name = "ipykernel", specifier = ">=7.4.0" },
     { name = "pandas", specifier = ">=3.1.1" },
