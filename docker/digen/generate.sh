@@ -3,7 +3,7 @@
 # Usage: docker/digen/generate.sh <scale_factor> [extra DIGen options]
 #   e.g. docker/digen/generate.sh 10
 #        docker/digen/generate.sh 100 -jvm "-Xmx8g"
-# Output: ./data/sf_<scale_factor>
+# Output: ./data/sf<scale_factor>
 set -euo pipefail
 
 if [[ $# -lt 1 || ! "$1" =~ ^[0-9]+$ || "$1" -lt 3 ]]; then
@@ -14,7 +14,7 @@ SF="$1"; shift
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 IMAGE="tpc-di-digen:java8"
-OUT="$ROOT/data/sf_$SF"
+OUT="$ROOT/data/sf$SF"
 
 if [[ -n "$(ls -A "$OUT" 2>/dev/null)" ]]; then
   echo "Output directory $OUT is not empty; remove it first to regenerate." >&2

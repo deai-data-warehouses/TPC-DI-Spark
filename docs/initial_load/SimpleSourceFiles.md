@@ -10,9 +10,9 @@ The loader only reads the files and exposes them as temporary views. It does not
 
 ## 2. How the views are created
 
-For every entry in `source_files` in `config/config.toml`, `load_simple_files()`:
+For every entry in `HISTORICAL_FILES` in `src/load_source/source_schemas.py`, `load_simple_files()`:
 
-1. Builds the path as `HISTORICAL_LOAD_SOURCE_FILES_PATH/<file_name>` (from `.env`, e.g. `data/generated/sf3/Batch1/`).
+1. Builds the path as `data/sf<scale_factor>/Batch1/<file_name>` (`scale_factor` from `[run]` in `config/config.toml`, or the Airflow run's param).
 2. If the file does not exist, logs a **warning** and skips it (e.g. `Account.txt` is configured but absent from Batch 1).
 3. Reads the file with `spark.read.csv` using the configured `separator` (`|` for `.txt`, `,` for `.csv`) and `header=false`.
 4. Renames the raw `_c0.._cN` columns to the configured `columns` list (`.toDF(*cfg.columns)`).
@@ -214,6 +214,6 @@ WHERE p.CreditRating = 'AAA';
 
 1. The views are **temporary Spark SQL views**, scoped to the session that registered them. They are not persistent tables.
 2. **All columns are `STRING`** — dates, amounts and flags must be cast in the transformation layer.
-3. The column names come from `config/config.toml` (`source_files`), not from file headers — the files have no header row.
+3. The column names come from `src/load_source/source_schemas.py` (`HISTORICAL_FILES`), not from file headers — the files have no header row.
 4. Files configured but missing on disk are **skipped with a warning** (currently `Account.txt`); check the loader logs before assuming a view exists.
 5. Source data only: no surrogate keys, no SCD logic, no type conversion are applied at this stage.

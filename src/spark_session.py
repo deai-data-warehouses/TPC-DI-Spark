@@ -5,9 +5,10 @@ from pathlib import Path
 from delta import configure_spark_with_delta_pip
 from pyspark.sql import SparkSession
 
+from src.constant import ROOT
+
 
 def create_spark_session(
-    app_name: str,
     options,
     warehouse_path: Path,
 ) -> SparkSession:
@@ -18,17 +19,15 @@ def create_spark_session(
 
     master_val = "local[*]" if options.spark.use_all_cores else "local[4]"
 
-    project_root = Path(__file__).resolve().parents[1]
-
     # Absolute paths are used as-is; relative paths resolve against the project root.
-    warehouse_path = (project_root / warehouse_path).resolve()
+    warehouse_path = (ROOT / warehouse_path).resolve()
 
     warehouse_path.mkdir(parents=True, exist_ok=True)
 
 
     builder = (
         SparkSession.builder
-        .appName(app_name)
+        .appName("TPCDI")
         .master(master_val)
         .config("spark.ui.port", "4040")
         .config("spark.port.maxRetries", "0")
@@ -60,3 +59,13 @@ def create_spark_session(
         )
 
     return configure_spark_with_delta_pip(builder).getOrCreate()
+
+
+def create_spark_connect_session(url: str, session_id: str) -> SparkSession:
+    """Attach to a session of the Spark Connect server (docker-compose.yaml).
+
+    The server keeps one session per ``session_id``: every client that passes the same
+    id sees the same temp views (``stg_*``), even from separate processes.
+    The Spark settings live in docker/spark-connect/entrypoint.sh, not here.
+    """
+    return SparkSession.builder.remote(f"{url.rstrip('/')}/;session_id={session_id}").create()

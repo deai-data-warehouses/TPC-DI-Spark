@@ -1,8 +1,5 @@
 import logging
-import os
 import xml.etree.ElementTree as ET
-
-from pathlib import Path
 
 from pyspark.sql import SparkSession
 from pyspark.sql.types import (
@@ -12,6 +9,9 @@ from pyspark.sql.types import (
     StructField,
     StructType,
 )
+
+from src.constant import batch_path
+from src.load_source.source_schemas import CUSTOMER_MGMT_FILE
 
 logger = logging.getLogger(__name__)
 
@@ -213,39 +213,29 @@ def load_xml_files(spark: SparkSession, settings):
 
     logger.info("========== Starting Historical load of XML source files ==========")
 
-    source_path = os.getenv("HISTORICAL_LOAD_SOURCE_FILES_PATH")
+    file_path = batch_path(settings.run.scale_factor, 1) / CUSTOMER_MGMT_FILE
 
-    if not source_path:
-        logger.warning(
-            "HISTORICAL_LOAD_SOURCE_FILES_PATH is not set, skipping XML load"
-        )
+    if not file_path.exists():
+        logger.warning("XML source file not found, skipping: %s", file_path)
         return
 
-    for file_name in settings.xml_sources:
+    try:
+        records = _parse_customer_mgmt_xml(file_path)
+        schema = get_customer_mgmt_schema()
 
-        file_path = Path(source_path) / file_name
+        df = spark.createDataFrame(records, schema=schema)
 
-        if not file_path.exists():
-            logger.warning("XML source file not found, skipping: %s", file_path)
-            continue
+        view_name = "stg_" + file_path.stem.lower()
+        df.createOrReplaceTempView(view_name)
 
-        try:
-            records = _parse_customer_mgmt_xml(file_path)
-            schema = get_customer_mgmt_schema()
+        logger.info(
+            "XML source loaded: %s registered as temporary view '%s'",
+            CUSTOMER_MGMT_FILE,
+            view_name,
+        )
 
-            df = spark.createDataFrame(records, schema=schema)
-
-            view_name = "stg_" + file_path.stem.lower()
-            df.createOrReplaceTempView(view_name)
-
-            logger.info(
-                "XML source loaded: %s registered as temporary view '%s'",
-                file_name,
-                view_name,
-            )
-
-        except Exception:
-            logger.exception("Failed to load XML source file: %s", file_name)
-            raise
+    except Exception:
+        logger.exception("Failed to load XML source file: %s", CUSTOMER_MGMT_FILE)
+        raise
 
     logger.info("========== Finished Historical load of XML source files ==========")

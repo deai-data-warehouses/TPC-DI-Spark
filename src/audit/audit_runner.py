@@ -8,23 +8,6 @@ from src.historical_load.utils import _split_sql_statements, execute_sql_file
 logger = logging.getLogger(__name__)
 
 
-def initialize_warehouse_schemas(spark: SparkSession, schema_path: str | Path) -> None:
-    """Create all empty warehouse tables prior to Phase 0 validation.
-
-    TPC-DI requires an empty-warehouse baseline (BatchID = 0) in DImessages
-    before Batch 1 starts, because tpcdi_validation.sql queries every table
-    and tpcdi_audit.sql computes per-batch additions as Batch N - Batch (N-1).
-    """
-    schema_dir = Path(schema_path)
-    ddl_files = sorted(schema_dir.glob("create_*.sql"))
-    if not ddl_files:
-        raise FileNotFoundError(f"No create_*.sql files found in {schema_dir}")
-
-    logger.info("Initializing %d warehouse table schemas (Phase 0)", len(ddl_files))
-    for ddl_file in ddl_files:
-        execute_sql_file(spark=spark, sql_path=ddl_file)
-
-
 def run_validation(spark: SparkSession, audit_sql_path: str | Path) -> int:
     """Execute tpcdi_validation.sql to snapshot row counts and log a PCR in DImessages.
 

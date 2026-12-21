@@ -1,10 +1,15 @@
 import logging
-import os
+
 from pathlib import Path
-
 from pyspark.sql import SparkSession
+from src.historical_load.utils import execute_sql_file
 
-from src.historical_load.audit_runner import initialize_warehouse_schemas, run_validation
+from src.constant import (
+    AUDIT_SCRIPTS_PATH,
+    HISTORICAL_LOAD_INSERT_SCRIPTS_PATH,
+    HISTORICAL_LOAD_SCHEMA_SCRIPTS_PATH,
+)
+from src.audit.audit_runner import run_validation
 from src.historical_load.loaders.load_dimaccount import load_dimaccount
 from src.historical_load.loaders.load_dimbroker import load_dimbroker
 from src.historical_load.loaders.load_dimcompany import load_dimcompany
@@ -28,15 +33,21 @@ from src.historical_load.loaders.load_tradetype import load_tradetype
 logger = logging.getLogger(__name__)
 
 
-def _check_path_exists(name: str, path: str) -> None:
-    """Check that a required environment variable is set.
+def initialize_warehouse_schemas(spark: SparkSession, schema_path: str | Path) -> None:
+    """Create all empty warehouse tables prior to Phase 0 validation.
 
-    Raises:
-        ValueError: If the environment variable is not set or empty.
+    TPC-DI requires an empty-warehouse baseline (BatchID = 0) in DImessages
+    before Batch 1 starts, because tpcdi_validation.sql queries every table
+    and tpcdi_audit.sql computes per-batch additions as Batch N - Batch (N-1).
     """
+    schema_dir = Path(schema_path)
+    ddl_files = sorted(schema_dir.glob("create_*.sql"))
+    if not ddl_files:
+        raise FileNotFoundError(f"No create_*.sql files found in {schema_dir}")
 
-    if not path:
-        raise ValueError(f"{name} is not set")
+    logger.info("Initializing %d warehouse table schemas (Phase 0)", len(ddl_files))
+    for ddl_file in ddl_files:
+        execute_sql_file(spark=spark, sql_path=ddl_file)
 
 
 def run_historical_loader(spark: SparkSession, settings: dict) -> None:
@@ -49,11 +60,9 @@ def run_historical_loader(spark: SparkSession, settings: dict) -> None:
 
     logger.info("========== Starting Historical load of reference tables ==========")
 
-    schema_path = os.getenv("HISTORICAL_LOAD_SCHEMA_SCRIPTS_PATH")
-    _check_path_exists("HISTORICAL_LOAD_SCHEMA_SCRIPTS_PATH", schema_path)
-    insert_path = os.getenv("HISTORICAL_LOAD_INSERT_SCRIPTS_PATH")
-    _check_path_exists("HISTORICAL_LOAD_INSERT_SCRIPTS_PATH", insert_path)
-    audit_sql_path = Path(schema_path).parent / "audit"
+    schema_path = HISTORICAL_LOAD_SCHEMA_SCRIPTS_PATH
+    insert_path = HISTORICAL_LOAD_INSERT_SCRIPTS_PATH
+    audit_sql_path = AUDIT_SCRIPTS_PATH
 
     # Phase 0 (Init): Create all empty DW tables
     # and record the empty BatchID=0 validation baseline + PCR before Batch 1 loads.
