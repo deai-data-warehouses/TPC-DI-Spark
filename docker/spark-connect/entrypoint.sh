@@ -36,8 +36,9 @@ mkdir -p "$SPARK_EVENTLOG_DIR"
 # survives restarts: read it with a script or with the Spark History Server.
 # Uncompressed so the file can be read directly.
 
-# retained*: the Spark UI (in memory, lost on restart) keeps only the last 1000 jobs by
-# default, ~1-2 DAG runs. 10000 keeps about the last 15 runs, at the cost of driver heap.
+# The live Spark UI keeps its default retention (spark.ui.retained*: the last 1000 jobs,
+# about one DAG run): every run's full history is in the event log. Raising it costs
+# driver heap, and run_audit alone launches ~670 jobs and ~12000 tasks.
 exec "$SPARK_HOME/sbin/start-connect-server.sh" \
   --master "$SPARK_MASTER" \
   --driver-memory "$SPARK_DRIVER_MEMORY" \
@@ -57,7 +58,4 @@ exec "$SPARK_HOME/sbin/start-connect-server.sh" \
   --conf spark.eventLog.enabled=true \
   --conf spark.eventLog.dir="file://$SPARK_EVENTLOG_DIR" \
   --conf spark.eventLog.compress=false \
-  --conf spark.ui.retainedJobs=10000 \
-  --conf spark.ui.retainedStages=20000 \
-  --conf spark.sql.ui.retainedExecutions=10000 \
   "$@"
