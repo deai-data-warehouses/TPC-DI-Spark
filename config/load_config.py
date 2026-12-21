@@ -5,12 +5,11 @@ from pydantic import BaseModel, Field
 
 class RunConfig(BaseModel):
     debugging: bool = Field(default=False, description="Enable debugging mode")
+    scale_factor: int = Field(default=3, ge=3, description="DIGen scale factor: reads data/sf<N>/")
 
 class SparkConfig(BaseModel):
     use_all_cores: bool = False
     tune_memory_allocation: bool = True
-    app_name: str = "TPCDI"
-    scale_factor: int = 3
 
 class Config(BaseModel):
     """Main configuration model: the [run] and [spark] tables of config.toml."""

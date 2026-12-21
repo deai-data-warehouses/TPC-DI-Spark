@@ -27,7 +27,6 @@ def run():
 
         # 2. Initialize Spark.
         spark = create_spark_session(
-            app_name=settings.spark.app_name,
             options=settings,
             warehouse_path=SPARK_WAREHOUSE_LOCATION,
         )
@@ -45,9 +44,9 @@ def run():
             audit_sql_path=AUDIT_SCRIPTS_PATH,
         )
 
-        # 6. Load DIGen ground-truth *_audit.csv files and run the TPC-DI audit suite.
-        # Step 4 will pass batch_dirs=[Path(historical_batch_dir), *incremental_batch_dirs]
-        # once Step 3 populates Batch 2/3 tables.
+        # 6. Load DIGen ground-truth *_audit.csv files and run the TPC-DI audit
+        # suite. It will pass batch_dirs for Batch 1-3 once the incremental
+        # update populates the Batch 2/3 tables.
         load_audit(
             spark=spark,
             settings=settings,

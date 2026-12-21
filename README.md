@@ -15,10 +15,10 @@ cp .env.template .env         # then adjust the paths in .env for your machine
 The source data is **not included in the repo** (`data/` is gitignored). To generate it with the TPC-DI DIGen tool:
 
 ```bash
-docker/digen/generate.sh 3    # scale factor >= 3; output goes to data/sf_3/
+docker/digen/generate.sh 3    # scale factor >= 3; output goes to data/sf3/
 ```
 
-This requires Docker and the `Tools/` directory (DIGen + PDGF), which is **not tracked in git** — obtain it separately and place it at the repository root. After generating, set `HISTORICAL_LOAD_SOURCE_FILES_PATH` in `.env` to the Batch 1 directory (e.g. `data/sf_3/Batch1`).
+This requires Docker and the `Tools/` directory (DIGen + PDGF), which is **not tracked in git** — obtain it separately and place it at the repository root. After generating, set `scale_factor` under `[run]` in `config/config.toml` to choose which data to read: the pipeline reads `data/sf<scale_factor>/Batch1`. In Airflow, `scale_factor` is also a DAG param (default from `config.toml`): it can be changed in the Trigger form and is stored with each DAG run.
 
 See [docs/usage/1.SetUp.md](docs/usage/1.SetUp.md) for more setup details.
 
@@ -32,14 +32,14 @@ uv run python -m src.runner.run
 
 Run it as a module (`-m`) from the repo root — the imports (`src...`, `config...`) are resolved from there, so executing the file directly by path fails with `ModuleNotFoundError`.
 
-Configuration comes from `.env` (created from `.env.template` during setup):
+Paths are fixed, relative to the repo root (`src/constant.py`):
 
-| Variable | Purpose |
+| Constant | Path |
 |---|---|
-| `SPARK_WAREHOUSE_LOCATION` | Warehouse directory (required); deleted and recreated at the start of every run |
-| `HISTORICAL_LOAD_SOURCE_FILES_PATH` | Directory with the TPC-DI Batch 1 source files |
-| `HISTORICAL_LOAD_SCHEMA_SCRIPTS_PATH` | Directory with the table-creation SQL scripts |
-| `HISTORICAL_LOAD_INSERT_SCRIPTS_PATH` | Directory with the insert/transformation SQL scripts |
+| `SPARK_WAREHOUSE_LOCATION` | `spark-warehouse/`: deleted and recreated at the start of every run |
+| `DATA_PATH` | `data/`: DIGen output, one `sf<N>/` folder per scale factor |
+| `HISTORICAL_LOAD_SCHEMA_SCRIPTS_PATH` | `src/historical_load/sql/schema/`: table-creation SQL scripts |
+| `HISTORICAL_LOAD_INSERT_SCRIPTS_PATH` | `src/historical_load/sql/insert/`: insert/transformation SQL scripts |
 
 ## Pipeline steps
 
@@ -49,7 +49,7 @@ Configuration comes from `.env` (created from `.env.template` during setup):
 2. **Create Spark session** — local Spark session configured with Delta Lake (`DeltaSparkSessionExtension` / `DeltaCatalog`), warehouse directory, memory, and ANSI SQL settings (`src/spark_session.py`).
 3. **Source loading** — reads the TPC-DI Batch 1 source files and registers them as `stg_` temporary views (`src/load_source/`).
 4. **Historical load** — initializes all 20 Delta warehouse table schemas, records the empty `BatchID = 0` validation baseline in `DImessages`, loads the Batch 1 warehouse tables via SQL scripts (`src/historical_load/`), and runs Batch 1 validation (`tpcdi_validation.sql`). See [docs/initial_load/HistoricalLoad.md](docs/initial_load/HistoricalLoad.md) for the code structure and how to add a new table.
-5. **Incremental update** — discovers `Batch2+` directories alongside `HISTORICAL_LOAD_SOURCE_FILES_PATH` and loads their incremental staging views (`src/incremental_update/`); per-table incremental SQL loaders are not implemented yet.
+5. **Incremental update** — processes `data/sf<scale_factor>/Batch2` then `Batch3` and loads their incremental staging views (`src/incremental_update/`); per-table incremental SQL loaders are not implemented yet.
 6. **Audit** — loads DIGen `*_audit.csv` ground-truth files into the `Audit` table (`load_audit`) and runs `tpcdi_audit.sql` (`run_audit`) to log pass/fail checks.
 
 The Spark session is always stopped at the end, even if a step fails.
@@ -69,7 +69,7 @@ TPC-DI-Spark/
 │   ├── runner/               # Entry point (run.py) + warehouse reset
 │   ├── load_source/          # Source files -> stg_ temporary views
 │   ├── historical_load/      # Warehouse tables: loaders/, audit_runner.py, sql/
-│   ├── incremental_update/   # Batch2+ discovery & staging view loader (SQL loaders pending)
+│   ├── incremental_update/   # Batch 2/3 staging views and incremental loaders
 │   ├── spark_session.py      # Spark + Delta Lake session configuration
 │   └── logging_config.py     # Logging setup (called from the entry point)
 ├── data/                     # Generated source data (gitignored)

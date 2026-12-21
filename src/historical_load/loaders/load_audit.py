@@ -3,7 +3,7 @@ from pathlib import Path
 
 from pyspark.sql import SparkSession
 
-from src.constant import HISTORICAL_LOAD_SOURCE_FILES_PATH
+from src.constant import batch_path
 from src.historical_load.utils import execute_sql_file, validate_table
 from src.load_source.source_schemas import AUDIT_COLUMNS
 
@@ -29,7 +29,7 @@ def _collect_audit_files(batch_dirs: list[Path]) -> list[str]:
     if not batch_dirs:
         raise ValueError("batch_dirs must contain at least one batch directory")
 
-    # Batch directories live directly under the scale-factor root (e.g., data/sf_3/Batch1).
+    # Batch directories live directly under the scale-factor root (e.g., data/sf3/Batch1).
     data_root = batch_dirs[0].parent
     audit_files: list[Path] = []
 
@@ -74,11 +74,11 @@ def load_audit(
         settings: Loaded project configuration (provides ``run.debugging``).
         schema_path: Directory containing ``create_audit.sql``.
         insert_path: Directory containing ``insert_audit.sql``.
-        batch_dirs: Optional list of batch directories (e.g. ``[Path("data/sf_3/Batch1")]``).
-            Defaults to ``[HISTORICAL_LOAD_SOURCE_FILES_PATH]``.
+        batch_dirs: Optional list of batch directories (e.g. ``[Path("data/sf3/Batch1")]``).
+            Defaults to the Batch 1 directory of ``settings.run.scale_factor``.
     """
     if batch_dirs is None:
-        batch_dirs = [HISTORICAL_LOAD_SOURCE_FILES_PATH]
+        batch_dirs = [batch_path(settings.run.scale_factor, 1)]
 
     audit_files = _collect_audit_files(batch_dirs)
     logger.info("Loading %d audit CSV files into stg_audit", len(audit_files))

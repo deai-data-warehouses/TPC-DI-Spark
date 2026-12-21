@@ -3,7 +3,7 @@ from pathlib import Path
 
 from pyspark.sql import SparkSession
 
-from src.constant import HISTORICAL_LOAD_SOURCE_FILES_PATH
+from src.constant import batch_path
 from src.load_source.source_schemas import (
     HISTORICAL_FILES,
     INCREMENTAL_FILES,
@@ -54,48 +54,38 @@ def _loader_helper(
 def load_simple_files(spark: SparkSession, settings):
     """Load Batch 1 simple delimited source files into ``stg_`` temporary views."""
     logger.info("========== Starting Historical load of simple source files ==========")
-
+    source_dir = batch_path(settings.run.scale_factor, 1)
     for source_file_name, cfg in HISTORICAL_FILES.items():
         _loader_helper(
             spark=spark,
-            source_dir=HISTORICAL_LOAD_SOURCE_FILES_PATH,
+            source_dir=source_dir,
             source_file_name=source_file_name,
             cfg=cfg,
         )
-
     logger.info("========== Finished Historical load of simple source files ==========")
 
 
-def load_incremental_files(
-    spark: SparkSession,
-    batch_dir: str | Path,
-    batch_id: int,
-    settings,
-) -> None:
+def load_incremental_files(spark: SparkSession, settings, batch_id: int) -> None:
     """Load Batch 2+ incremental source files into ``stg_`` views and register ``stg_batch_meta``."""
-    batch_path = Path(batch_dir)
-    if not batch_path.is_dir():
-        raise FileNotFoundError(f"Incremental batch directory not found: {batch_path}")
-    if batch_id < 2:
-        raise ValueError(f"Incremental batch_id must be >= 2, got {batch_id}")
+    batch_dir = batch_path(settings.run.scale_factor, batch_id)
 
     logger.info(
         "========== Starting Incremental source load for Batch %d (%s) ==========",
         batch_id,
-        batch_path,
+        batch_dir,
     )
 
     for source_file_name, cfg in INCREMENTAL_FILES.items():
         _loader_helper(
             spark=spark,
-            source_dir=batch_path,
+            source_dir=batch_dir,
             source_file_name=source_file_name,
             cfg=cfg,
         )
 
     if not spark.catalog.tableExists("stg_BatchDate"):
         raise FileNotFoundError(
-            f"Required BatchDate.txt not found in incremental batch directory: {batch_path}"
+            f"Required BatchDate.txt not found in incremental batch directory: {batch_dir}"
         )
 
     spark.sql(

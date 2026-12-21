@@ -14,7 +14,8 @@ services:
     volumes:
       - ${PWD}:${PWD}
     environment:
-      SPARK_WAREHOUSE_DIR: ${PWD}/${SPARK_WAREHOUSE_LOCATION}
+      # Must match SPARK_WAREHOUSE_LOCATION in src/constant.py.
+      SPARK_WAREHOUSE_DIR: ${PWD}/spark-warehouse
       # From .env, e.g. SPARK_MASTER=local[4] and SPARK_DRIVER_MEMORY=6g
       SPARK_MASTER: ${SPARK_MASTER}
       SPARK_DRIVER_MEMORY: ${SPARK_DRIVER_MEMORY}

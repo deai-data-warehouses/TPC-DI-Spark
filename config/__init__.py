@@ -5,7 +5,7 @@ Usage:
     from config import settings
 
     print(settings.run.debugging)
-    print(settings.spark.scale_factor)
+    print(settings.run.scale_factor)
 """
 
 from config.load_config import Config, settings, reload_config

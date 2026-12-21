@@ -7,6 +7,7 @@ from airflow.sdk import cross_downstream, dag
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from src.orchestration import historical_load_tasks as t
+from src.orchestration.spark_task import DAG_PARAMS
 
 
 @dag(
@@ -15,6 +16,7 @@ from src.orchestration import historical_load_tasks as t
     catchup=False,
     max_active_runs=1,
     tags=["tpc-di"],
+    params=DAG_PARAMS,
 )
 def tpcdi_historical_load_parallel():
     reset = t.reset_warehouse()

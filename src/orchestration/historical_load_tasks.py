@@ -11,12 +11,15 @@ The DAGs in dags/ only declare the dependencies between these tasks, e.g.:
 Each task's id is the name it has here.
 """
 
+import logging
+
 from config.load_config import settings
 from src.constant import (
     AUDIT_SCRIPTS_PATH,
     HISTORICAL_LOAD_INSERT_SCRIPTS_PATH,
     HISTORICAL_LOAD_SCHEMA_SCRIPTS_PATH,
     SPARK_WAREHOUSE_LOCATION,
+    batch_path,
 )
 from src.historical_load import audit_runner
 from src.historical_load.loaders.load_audit import load_audit as _load_audit
@@ -47,6 +50,8 @@ from src.load_source import finwire_loader, simple_files_loader, xml_loader
 from src.orchestration.spark_task import spark_task
 from src.runner.utils import reset_warehouse as _reset_warehouse_dir
 
+logger = logging.getLogger(__name__)
+
 TABLE_ARGS = dict(
     settings=settings,
     schema_path=HISTORICAL_LOAD_SCHEMA_SCRIPTS_PATH,
@@ -54,7 +59,10 @@ TABLE_ARGS = dict(
 )
 
 
-def _drop_and_reset_warehouse(spark):
+def _drop_and_reset_warehouse(spark, settings):
+    # Fail before deleting anything if this run's scale factor has no data.
+    source_dir = batch_path(settings.run.scale_factor, 1)
+    logger.info("Scale factor %d: reading %s", settings.run.scale_factor, source_dir)
     # The server's catalog is in memory and outlives the tables' folders: drop the
     # tables first, or the next CREATE TABLE finds a stale entry.
     for table in spark.catalog.listTables():
@@ -64,7 +72,9 @@ def _drop_and_reset_warehouse(spark):
 
 
 # Reset
-reset_warehouse = spark_task(_drop_and_reset_warehouse, task_id="reset_warehouse")
+reset_warehouse = spark_task(
+    _drop_and_reset_warehouse, task_id="reset_warehouse", settings=settings
+)
 
 # Staging: stg_* temp views
 load_simple_files  = spark_task(simple_files_loader.load_simple_files, settings=settings)

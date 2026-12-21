@@ -7,6 +7,7 @@ from airflow.sdk import chain, dag
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from src.orchestration import historical_load_tasks as t  # noqa: E402
+from src.orchestration.spark_task import DAG_PARAMS  # noqa: E402
 
 
 @dag(
@@ -15,6 +16,7 @@ from src.orchestration import historical_load_tasks as t  # noqa: E402
     catchup=False,
     max_active_runs=1,
     tags=["tpc-di"],
+    params=DAG_PARAMS,
 )
 def tpcdi_historical_load():
     chain(

@@ -12,7 +12,7 @@ The loader only reads the files and exposes them as temporary views. It does not
 
 For every entry in `HISTORICAL_FILES` in `src/load_source/source_schemas.py`, `load_simple_files()`:
 
-1. Builds the path as `HISTORICAL_LOAD_SOURCE_FILES_PATH/<file_name>` (from `.env`, e.g. `data/generated/sf3/Batch1/`).
+1. Builds the path as `data/sf<scale_factor>/Batch1/<file_name>` (`scale_factor` from `[run]` in `config/config.toml`, or the Airflow run's param).
 2. If the file does not exist, logs a **warning** and skips it (e.g. `Account.txt` is configured but absent from Batch 1).
 3. Reads the file with `spark.read.csv` using the configured `separator` (`|` for `.txt`, `,` for `.csv`) and `header=false`.
 4. Renames the raw `_c0.._cN` columns to the configured `columns` list (`.toDF(*cfg.columns)`).

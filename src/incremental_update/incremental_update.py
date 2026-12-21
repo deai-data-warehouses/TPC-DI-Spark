@@ -3,7 +3,7 @@ from pathlib import Path
 
 from pyspark.sql import SparkSession
 
-from src.constant import HISTORICAL_LOAD_SOURCE_FILES_PATH
+from src.constant import INCREMENTAL_BATCH_IDS, batch_path
 from src.historical_load.audit_runner import run_validation
 from src.incremental_update.loaders.load_dimaccount import load_dimaccount
 from src.incremental_update.loaders.load_dimcustomer import load_dimcustomer
@@ -14,10 +14,7 @@ from src.incremental_update.loaders.load_prospect import load_prospect
 from src.incremental_update.loaders.load_prospect_latest_view import (
     load_prospect_latest_view,
 )
-from src.load_source.source_loader import (
-    discover_incremental_batch_dirs,
-    incremental_source_loader,
-)
+from src.load_source.simple_files_loader import load_incremental_files
 from src.load_source.source_schemas import INCREMENTAL_FILES
 
 logger = logging.getLogger(__name__)
@@ -120,42 +117,18 @@ def _maybe_run_batch_validation(
 def run_incremental_update(
     spark: SparkSession,
     settings,
-    historical_batch_dir: str | Path | None = None,
     audit_sql_path: str | Path | None = None,
-) -> list[Path]:
-    """Discover and process all Batch N (N >= 2) incremental directories in order.
-
-    Returns:
-        Ordered list of processed incremental batch directories.
-    """
-    if historical_batch_dir is None:
-        historical_batch_dir = HISTORICAL_LOAD_SOURCE_FILES_PATH
-
-    batches = discover_incremental_batch_dirs(historical_batch_dir)
-    if not batches:
-        logger.warning(
-            "No incremental batch directories (Batch2+) found alongside %s",
-            historical_batch_dir,
-        )
-        return []
-
-    batch_ids = [batch_id for batch_id, _ in batches]
-    logger.info("Discovered incremental batches: %s", batch_ids)
-
+) -> None:
+    """Process the incremental batches (Batch 2, then Batch 3) in order."""
     sql_path = Path(__file__).parent / "sql"
 
-    for batch_id, batch_dir in batches:
+    for batch_id in INCREMENTAL_BATCH_IDS:
         _drop_incremental_temp_views(spark=spark, settings=settings)
-        incremental_source_loader(
-            spark=spark,
-            batch_dir=batch_dir,
-            batch_id=batch_id,
-            settings=settings,
-        )
+        load_incremental_files(spark=spark, settings=settings, batch_id=batch_id)
         _run_incremental_batch(
             spark=spark,
             batch_id=batch_id,
-            batch_dir=batch_dir,
+            batch_dir=batch_path(settings.run.scale_factor, batch_id),
             settings=settings,
             sql_path=sql_path,
         )
@@ -165,5 +138,4 @@ def run_incremental_update(
             audit_sql_path=audit_sql_path,
         )
 
-    logger.info("========== Completed Incremental update for batches %s ==========", batch_ids)
-    return [batch_dir for _, batch_dir in batches]
+    logger.info("========== Completed Incremental update for batches %s ==========", INCREMENTAL_BATCH_IDS)

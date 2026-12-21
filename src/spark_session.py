@@ -9,7 +9,6 @@ from src.constant import ROOT
 
 
 def create_spark_session(
-    app_name: str,
     options,
     warehouse_path: Path,
 ) -> SparkSession:
@@ -28,7 +27,7 @@ def create_spark_session(
 
     builder = (
         SparkSession.builder
-        .appName(app_name)
+        .appName("TPCDI")
         .master(master_val)
         .config("spark.ui.port", "4040")
         .config("spark.port.maxRetries", "0")

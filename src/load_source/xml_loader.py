@@ -10,7 +10,7 @@ from pyspark.sql.types import (
     StructType,
 )
 
-from src.constant import HISTORICAL_LOAD_SOURCE_FILES_PATH
+from src.constant import batch_path
 from src.load_source.source_schemas import CUSTOMER_MGMT_FILE
 
 logger = logging.getLogger(__name__)
@@ -213,7 +213,7 @@ def load_xml_files(spark: SparkSession, settings):
 
     logger.info("========== Starting Historical load of XML source files ==========")
 
-    file_path = HISTORICAL_LOAD_SOURCE_FILES_PATH / CUSTOMER_MGMT_FILE
+    file_path = batch_path(settings.run.scale_factor, 1) / CUSTOMER_MGMT_FILE
 
     if not file_path.exists():
         logger.warning("XML source file not found, skipping: %s", file_path)
