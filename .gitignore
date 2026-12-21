@@ -85,3 +85,5 @@ GEMINI.md
 
 *.pdf
 CLAUDE.md
+# Airflow state (AIRFLOW_HOME = airflow/, see airflow.sh)
+airflow/*
