@@ -60,3 +60,13 @@ def create_spark_session(
         )
 
     return configure_spark_with_delta_pip(builder).getOrCreate()
+
+
+def create_spark_connect_session(url: str, session_id: str) -> SparkSession:
+    """Attach to a session of the Spark Connect server (docker-compose.yaml).
+
+    The server keeps one session per ``session_id``: every client that passes the same
+    id sees the same temp views (``stg_*``), even from separate processes.
+    The Spark settings live in docker/spark-connect/entrypoint.sh, not here.
+    """
+    return SparkSession.builder.remote(f"{url.rstrip('/')}/;session_id={session_id}").create()
