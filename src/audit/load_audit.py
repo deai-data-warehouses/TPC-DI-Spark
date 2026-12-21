@@ -3,7 +3,7 @@ from pathlib import Path
 
 from pyspark.sql import SparkSession
 
-from src.constant import batch_path
+from src.constant import AUDIT_SCRIPTS_PATH, batch_path
 from src.historical_load.utils import execute_sql_file, validate_table
 from src.load_source.source_schemas import AUDIT_COLUMNS
 
@@ -63,8 +63,6 @@ def _collect_audit_files(batch_dirs: list[Path]) -> list[str]:
 def load_audit(
     spark: SparkSession,
     settings,
-    schema_path: str,
-    insert_path: str,
     batch_dirs: list[Path] | None = None,
 ) -> None:
     """Load DIGen *_audit.csv ground-truth files into the Audit warehouse table.
@@ -72,8 +70,6 @@ def load_audit(
     Args:
         spark: Active SparkSession.
         settings: Loaded project configuration (provides ``run.debugging``).
-        schema_path: Directory containing ``create_audit.sql``.
-        insert_path: Directory containing ``insert_audit.sql``.
         batch_dirs: Optional list of batch directories (e.g. ``[Path("data/sf3/Batch1")]``).
             Defaults to the Batch 1 directory of ``settings.run.scale_factor``.
     """
@@ -94,10 +90,10 @@ def load_audit(
 
     expected_row_count = stg_audit_df.count() if settings.run.debugging else 0
 
-    execute_sql_file(spark=spark, sql_path=Path(schema_path) / "create_audit.sql")
+    execute_sql_file(spark=spark, sql_path=AUDIT_SCRIPTS_PATH / "create_audit.sql")
     logger.info("Audit table created successfully")
 
-    execute_sql_file(spark=spark, sql_path=Path(insert_path) / "insert_audit.sql")
+    execute_sql_file(spark=spark, sql_path=AUDIT_SCRIPTS_PATH / "insert_audit.sql")
     logger.info("Audit data inserted successfully")
 
     if settings.run.debugging:

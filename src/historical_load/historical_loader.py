@@ -1,13 +1,15 @@
 import logging
 
+from pathlib import Path
 from pyspark.sql import SparkSession
+from src.historical_load.utils import execute_sql_file
 
 from src.constant import (
     AUDIT_SCRIPTS_PATH,
     HISTORICAL_LOAD_INSERT_SCRIPTS_PATH,
     HISTORICAL_LOAD_SCHEMA_SCRIPTS_PATH,
 )
-from src.historical_load.audit_runner import initialize_warehouse_schemas, run_validation
+from src.audit.audit_runner import run_validation
 from src.historical_load.loaders.load_dimaccount import load_dimaccount
 from src.historical_load.loaders.load_dimbroker import load_dimbroker
 from src.historical_load.loaders.load_dimcompany import load_dimcompany
@@ -29,6 +31,23 @@ from src.historical_load.loaders.load_taxrate import load_taxrate
 from src.historical_load.loaders.load_tradetype import load_tradetype
 
 logger = logging.getLogger(__name__)
+
+
+def initialize_warehouse_schemas(spark: SparkSession, schema_path: str | Path) -> None:
+    """Create all empty warehouse tables prior to Phase 0 validation.
+
+    TPC-DI requires an empty-warehouse baseline (BatchID = 0) in DImessages
+    before Batch 1 starts, because tpcdi_validation.sql queries every table
+    and tpcdi_audit.sql computes per-batch additions as Batch N - Batch (N-1).
+    """
+    schema_dir = Path(schema_path)
+    ddl_files = sorted(schema_dir.glob("create_*.sql"))
+    if not ddl_files:
+        raise FileNotFoundError(f"No create_*.sql files found in {schema_dir}")
+
+    logger.info("Initializing %d warehouse table schemas (Phase 0)", len(ddl_files))
+    for ddl_file in ddl_files:
+        execute_sql_file(spark=spark, sql_path=ddl_file)
 
 
 def run_historical_loader(spark: SparkSession, settings: dict) -> None:

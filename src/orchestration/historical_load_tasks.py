@@ -21,8 +21,9 @@ from src.constant import (
     SPARK_WAREHOUSE_LOCATION,
     batch_path,
 )
-from src.historical_load import audit_runner
-from src.historical_load.loaders.load_audit import load_audit as _load_audit
+from src.audit import audit_runner
+from src.audit.load_audit import load_audit as _load_audit
+from src.historical_load.historical_loader import initialize_warehouse_schemas as _initialize_warehouse_schemas
 from src.historical_load.loaders.load_dimaccount import load_dimaccount as _load_dimaccount
 from src.historical_load.loaders.load_dimbroker import load_dimbroker as _load_dimbroker
 from src.historical_load.loaders.load_dimcompany import load_dimcompany as _load_dimcompany
@@ -83,7 +84,7 @@ load_finwire_files = spark_task(finwire_loader.load_finwire_files, settings=sett
 
 # Phase 0: empty tables and the BatchID = 0 baseline
 initialize_warehouse_schemas = spark_task(
-    audit_runner.initialize_warehouse_schemas,
+    _initialize_warehouse_schemas,
     schema_path=HISTORICAL_LOAD_SCHEMA_SCRIPTS_PATH
 )
 run_validation_batch0 = spark_task(
@@ -121,5 +122,5 @@ run_validation_batch1 = spark_task(
 )
 
 # Audit. run_audit is the last task of the run: it releases the Spark Connect session.
-load_audit = spark_task(_load_audit, **TABLE_ARGS)
+load_audit = spark_task(_load_audit, settings=settings)
 run_audit  = spark_task(audit_runner.run_audit, release=True, audit_sql_path=AUDIT_SCRIPTS_PATH)

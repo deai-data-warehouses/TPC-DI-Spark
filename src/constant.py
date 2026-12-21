@@ -16,8 +16,8 @@ DATA_PATH = ROOT / "data"
 HISTORICAL_LOAD_SCHEMA_SCRIPTS_PATH = ROOT / "src/historical_load/sql/schema"
 HISTORICAL_LOAD_INSERT_SCRIPTS_PATH = ROOT / "src/historical_load/sql/insert"
 
-# tpcdi_validation.sql and tpcdi_audit.sql live next to the schema scripts.
-AUDIT_SCRIPTS_PATH = HISTORICAL_LOAD_SCHEMA_SCRIPTS_PATH.parent / "audit"
+# Audit table DDL/insert, tpcdi_validation.sql, tpcdi_audit.sql and the visibility queries.
+AUDIT_SCRIPTS_PATH = ROOT / "src/audit/sql"
 
 SPARK_CONNECT_URL = os.getenv("SPARK_CONNECT_URL", "sc://localhost:15002")
 

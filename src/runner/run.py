@@ -1,15 +1,13 @@
 from config.load_config import settings
 from src.constant import (
     AUDIT_SCRIPTS_PATH,
-    HISTORICAL_LOAD_INSERT_SCRIPTS_PATH,
-    HISTORICAL_LOAD_SCHEMA_SCRIPTS_PATH,
     INCREMENTAL_BATCH_IDS,
     SPARK_WAREHOUSE_LOCATION,
     batch_path,
 )
-from src.historical_load.audit_runner import run_audit
+from src.audit.audit_runner import run_audit
 from src.historical_load.historical_loader import run_historical_loader
-from src.historical_load.loaders.load_audit import load_audit
+from src.audit.load_audit import load_audit
 from src.incremental_update.incremental_update import (
     run_incremental_update,
 )
@@ -50,8 +48,6 @@ def run():
         load_audit(
             spark=spark,
             settings=settings,
-            schema_path=HISTORICAL_LOAD_SCHEMA_SCRIPTS_PATH,
-            insert_path=HISTORICAL_LOAD_INSERT_SCRIPTS_PATH,
             batch_dirs=[
                 batch_path(settings.run.scale_factor, batch_id)
                 for batch_id in (1, *INCREMENTAL_BATCH_IDS)

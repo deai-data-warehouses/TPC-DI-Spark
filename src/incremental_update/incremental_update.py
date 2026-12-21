@@ -4,7 +4,7 @@ from pathlib import Path
 from pyspark.sql import SparkSession
 
 from src.constant import INCREMENTAL_BATCH_IDS, batch_path
-from src.historical_load.audit_runner import run_validation
+from src.audit.audit_runner import run_validation
 from src.incremental_update.loaders.load_dimaccount import load_dimaccount
 from src.incremental_update.loaders.load_dimcustomer import load_dimcustomer
 from src.incremental_update.loaders.load_dimtrade import load_dimtrade

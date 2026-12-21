@@ -68,8 +68,9 @@ TPC-DI-Spark/
 ├── src/
 │   ├── runner/               # Entry point (run.py) + warehouse reset
 │   ├── load_source/          # Source files -> stg_ temporary views
-│   ├── historical_load/      # Warehouse tables: loaders/, audit_runner.py, sql/
+│   ├── historical_load/      # Warehouse tables: loaders/, sql/{schema,insert}
 │   ├── incremental_update/   # Batch 2/3 staging views and incremental loaders
+│   ├── audit/                # Audit table, validation and audit queries: audit_runner.py, load_audit.py, sql/
 │   ├── spark_session.py      # Spark + Delta Lake session configuration
 │   └── logging_config.py     # Logging setup (called from the entry point)
 ├── data/                     # Generated source data (gitignored)
