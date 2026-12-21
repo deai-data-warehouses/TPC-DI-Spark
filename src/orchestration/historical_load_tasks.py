@@ -15,14 +15,11 @@ import logging
 
 from config.load_config import settings
 from src.constant import (
-    AUDIT_SCRIPTS_PATH,
     HISTORICAL_LOAD_INSERT_SCRIPTS_PATH,
     HISTORICAL_LOAD_SCHEMA_SCRIPTS_PATH,
     SPARK_WAREHOUSE_LOCATION,
     batch_path,
 )
-from src.audit import audit_runner
-from src.audit.load_audit import load_audit as _load_audit
 from src.historical_load.historical_loader import initialize_warehouse_schemas as _initialize_warehouse_schemas
 from src.historical_load.loaders.load_dimaccount import load_dimaccount as _load_dimaccount
 from src.historical_load.loaders.load_dimbroker import load_dimbroker as _load_dimbroker
@@ -82,15 +79,9 @@ load_simple_files  = spark_task(simple_files_loader.load_simple_files, settings=
 load_xml_files     = spark_task(xml_loader.load_xml_files, settings=settings)
 load_finwire_files = spark_task(finwire_loader.load_finwire_files, settings=settings)
 
-# Phase 0: empty tables and the BatchID = 0 baseline
 initialize_warehouse_schemas = spark_task(
     _initialize_warehouse_schemas,
     schema_path=HISTORICAL_LOAD_SCHEMA_SCRIPTS_PATH
-)
-run_validation_batch0 = spark_task(
-    audit_runner.run_validation,
-    task_id="run_validation_batch0",
-    audit_sql_path=AUDIT_SCRIPTS_PATH,
 )
 
 # Transformations: one task per warehouse table
@@ -113,14 +104,3 @@ load_dimaccount        = spark_task(_load_dimaccount, **TABLE_ARGS)
 load_dimtrade          = spark_task(_load_dimtrade, **TABLE_ARGS)
 load_factholdings      = spark_task(_load_factholdings, **TABLE_ARGS)
 load_factcashbalances  = spark_task(_load_factcashbalances, **TABLE_ARGS)
-
-# Batch 1 validation
-run_validation_batch1 = spark_task(
-    audit_runner.run_validation,
-    task_id="run_validation_batch1",
-    audit_sql_path=AUDIT_SCRIPTS_PATH,
-)
-
-# Audit. run_audit is the last task of the run: it releases the Spark Connect session.
-load_audit = spark_task(_load_audit, settings=settings)
-run_audit  = spark_task(audit_runner.run_audit, release=True, audit_sql_path=AUDIT_SCRIPTS_PATH)

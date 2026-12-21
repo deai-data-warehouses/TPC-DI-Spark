@@ -1,12 +1,14 @@
 import sys
 from pathlib import Path
 
-from airflow.sdk import cross_downstream, dag
+from airflow.sdk import dag
 
 # The src.* and config.* packages are imported from the repo root.
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from src.orchestration import historical_load_tasks as t
+from src.orchestration import audit_tasks as a
+from src.orchestration.run_metadata_tasks import record_run_metadata
 from src.orchestration.spark_task import DAG_PARAMS
 
 
@@ -20,13 +22,14 @@ from src.orchestration.spark_task import DAG_PARAMS
 )
 def tpcdi_historical_load_parallel():
     reset = t.reset_warehouse()
+    record_run_metadata() >> reset
 
     # Staging (independent of each other) and Phase 0.
     simple  = t.load_simple_files()
-    xml     = t.load_xml_files()  # stg_customermgmt
+    xml     = t.load_xml_files()      # stg_customermgmt
     finwire = t.load_finwire_files()  # stg_finwire_cmp|sec|fin
     init    = t.initialize_warehouse_schemas()
-    validation0 = t.run_validation_batch0()
+    validation0 = a.run_validation_batch0()
     reset >> [simple, xml, finwire, init]
     init  >> validation0
 
@@ -58,27 +61,40 @@ def tpcdi_historical_load_parallel():
         factcashbalances,
     ]
 
-    # Every table loads after the BatchID = 0 baseline, and most read stg_* simple files.
-    cross_downstream([simple, validation0], tables)
+    # Each table: validation0 (the BatchID = 0 baseline must count empty tables),
+    # then the staging tasks and the tables its insert_*.sql reads.
+    validation0 >> dimessages
 
-    # Table -> table: what each insert_*.sql reads.
-    dimdate >> dimbroker
-    [industry, statustype, finwire] >> dimcompany
-    [dimcompany, statustype] >> dimsecurity
-    [dimcompany, finwire] >> financial
-    [statustype, taxrate, xml] >> dimcustomer
-    [dimcustomer, dimdate] >> prospect
-    [dimcompany, dimsecurity, financial, dimdate] >> factmarkethistory
-    [dimcustomer, dimsecurity, dimdate] >> factwatches
-    [dimbroker, dimcustomer, xml] >> dimaccount
-    [dimaccount, dimsecurity, dimdate, dimtime, statustype, tradetype] >> dimtrade
-    dimtrade >> factholdings
-    [dimaccount, dimdate] >> factcashbalances
+    # The most simple tables
+    [validation0, simple] >> industry         # stg_Industry
+    [validation0, simple] >> statustype       # stg_StatusType
+    [validation0, simple] >> taxrate          # stg_TaxRate
+    [validation0, simple] >> tradetype        # stg_TradeType
+    [validation0, simple] >> dimdate          # stg_Date
+    [validation0, simple] >> dimtime          # stg_Time
+
+    # A little bit more complex (more dependencies)
+    [validation0, simple, dimdate] >> dimbroker        # stg_HR
+
+    # FINWIRE tables
+    [validation0, simple, xml, statustype, taxrate] >> dimcustomer         # stg_customermgmt, stg_Prospect, stg_BatchDate
+    [validation0, xml, dimbroker, dimcustomer] >> dimaccount               # stg_customermgmt
+    [validation0, finwire, industry, statustype] >> dimcompany             # stg_finwire_cmp
+    [validation0, finwire, dimcompany, statustype] >> dimsecurity          # stg_finwire_sec
+    [validation0, finwire, dimcompany] >> financial                        # stg_finwire_fin
+    [validation0, simple, dimcustomer, dimdate] >> prospect                # stg_Prospect, stg_BatchDate
+
+    # Fact tables
+    [validation0, simple, dimaccount, dimsecurity, dimdate, dimtime, statustype, tradetype] >> dimtrade  # stg_Trade, stg_TradeHistory
+    [validation0, simple, dimcompany, dimsecurity, financial, dimdate] >> factmarkethistory  # stg_DailyMarket
+    [validation0, simple, dimtrade] >> factholdings                        # stg_HoldingHistory
+    [validation0, simple, dimaccount, dimdate] >> factcashbalances         # stg_CashTransaction
+    [validation0, simple, dimcustomer, dimsecurity, dimdate] >> factwatches                  # stg_WatchHistory
 
     # Batch 1 validation and audit, once every table is loaded.
-    validation1 = t.run_validation_batch1()
+    validation1 = a.run_validation_batch1()
     tables >> validation1
-    validation1 >> t.load_audit() >> t.run_audit()
+    validation1 >> a.load_audit() >> a.run_audit()
 
 
 tpcdi_historical_load_parallel()

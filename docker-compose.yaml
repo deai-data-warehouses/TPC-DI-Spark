@@ -19,6 +19,9 @@ services:
       # From .env, e.g. SPARK_MASTER=local[4] and SPARK_DRIVER_MEMORY=6g
       SPARK_MASTER: ${SPARK_MASTER}
       SPARK_DRIVER_MEMORY: ${SPARK_DRIVER_MEMORY}
+      # Same value as mem_limit below: the server exposes it to clients as the
+      # spark.tpcdi.containerMemory conf (recorded in each Airflow DAG run's note).
+      SPARK_CONTAINER_MEMORY: ${SPARK_CONTAINER_MEMORY:-8g}
     # No swap: memswap_limit (RAM + swap) equal to mem_limit leaves 0 swap.
     # The limit must fit the JVM heap (SPARK_DRIVER_MEMORY) plus ~1-2 GB of off-heap
     # (metaspace, threads, network buffers); past it the kernel kills the container (OOM).

@@ -3,11 +3,12 @@ from pathlib import Path
 
 from airflow.sdk import chain, dag
 
-# The src.* and config.* packages are imported from the repo root.
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from src.orchestration import historical_load_tasks as t  # noqa: E402
-from src.orchestration.spark_task import DAG_PARAMS  # noqa: E402
+from src.orchestration import historical_load_tasks as t
+from src.orchestration import audit_tasks as a
+from src.orchestration.run_metadata_tasks import record_run_metadata
+from src.orchestration.spark_task import DAG_PARAMS
 
 
 @dag(
@@ -20,6 +21,7 @@ from src.orchestration.spark_task import DAG_PARAMS  # noqa: E402
 )
 def tpcdi_historical_load():
     chain(
+        record_run_metadata(),
         t.reset_warehouse(),
         # Staging
         t.load_simple_files(),
@@ -27,7 +29,7 @@ def tpcdi_historical_load():
         t.load_finwire_files(),
         # Phase 0
         t.initialize_warehouse_schemas(),
-        # t.run_validation_batch0(),
+        a.run_validation_batch0(),
         # Transformations: dimension lookups by surrogate key, the order matters.
         t.load_dimessages(),
         t.load_industry(),
@@ -49,9 +51,9 @@ def tpcdi_historical_load():
         t.load_factholdings(),
         t.load_factcashbalances(),
         # Batch 1 validation and audit
-        # t.run_validation_batch1(),
-        t.load_audit(),
-        t.run_audit(),
+        a.run_validation_batch1(),
+        a.load_audit(),
+        a.run_audit(),
     )
 
 
