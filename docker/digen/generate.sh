@@ -14,7 +14,7 @@ SF="$1"; shift
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 IMAGE="tpc-di-digen:java8"
-OUT="$ROOT/data/sf_$SF"
+OUT="$ROOT/data/sf$SF"
 
 if [[ -n "$(ls -A "$OUT" 2>/dev/null)" ]]; then
   echo "Output directory $OUT is not empty; remove it first to regenerate." >&2
