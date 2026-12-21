@@ -1,9 +1,10 @@
-import os
-from pathlib import Path
-
-from dotenv import load_dotenv
-
 from config.load_config import settings
+from src.constant import (
+    AUDIT_SCRIPTS_PATH,
+    HISTORICAL_LOAD_INSERT_SCRIPTS_PATH,
+    HISTORICAL_LOAD_SCHEMA_SCRIPTS_PATH,
+    SPARK_WAREHOUSE_LOCATION,
+)
 from src.historical_load.audit_runner import run_audit
 from src.historical_load.historical_loader import run_historical_loader
 from src.historical_load.loaders.load_audit import load_audit
@@ -17,29 +18,18 @@ from src.spark_session import create_spark_session
 
 
 def run():
-
     setup_logging()
-    load_dotenv()
-
-    warehouse_path = os.getenv("SPARK_WAREHOUSE_LOCATION")
-
-    if not warehouse_path:
-        raise ValueError("SPARK_WAREHOUSE_LOCATION is not set")
-
-    project_root = Path(__file__).resolve().parents[2]
-    warehouse_path = (project_root / warehouse_path).resolve()
-
     spark = None
 
     try:
         # 1. Reset previous benchmark state.
-        reset_warehouse(warehouse_path=warehouse_path)
+        reset_warehouse(warehouse_path=SPARK_WAREHOUSE_LOCATION)
 
         # 2. Initialize Spark.
         spark = create_spark_session(
             app_name=settings.spark.app_name,
             options=settings,
-            warehouse_path=warehouse_path,
+            warehouse_path=SPARK_WAREHOUSE_LOCATION,
         )
 
         # 3. Load source data.
@@ -49,13 +39,10 @@ def run():
         run_historical_loader(spark=spark, settings=settings)
 
         # 5. Execute Incremental Update.
-        schema_path = os.getenv("HISTORICAL_LOAD_SCHEMA_SCRIPTS_PATH")
-        insert_path = os.getenv("HISTORICAL_LOAD_INSERT_SCRIPTS_PATH")
-        audit_sql_path = Path(schema_path).parent / "audit"
         run_incremental_update(
             spark=spark,
             settings=settings,
-            audit_sql_path=audit_sql_path,
+            audit_sql_path=AUDIT_SCRIPTS_PATH,
         )
 
         # 6. Load DIGen ground-truth *_audit.csv files and run the TPC-DI audit suite.
@@ -64,10 +51,10 @@ def run():
         load_audit(
             spark=spark,
             settings=settings,
-            schema_path=schema_path,
-            insert_path=insert_path,
+            schema_path=HISTORICAL_LOAD_SCHEMA_SCRIPTS_PATH,
+            insert_path=HISTORICAL_LOAD_INSERT_SCRIPTS_PATH,
         )
-        run_audit(spark=spark, audit_sql_path=audit_sql_path)
+        run_audit(spark=spark, audit_sql_path=AUDIT_SCRIPTS_PATH)
 
     finally:
         if spark is not None:

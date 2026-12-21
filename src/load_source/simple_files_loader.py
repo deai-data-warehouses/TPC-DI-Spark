@@ -1,8 +1,9 @@
 import logging
-import os
 from pathlib import Path
 
 from pyspark.sql import SparkSession
+
+from src.constant import HISTORICAL_LOAD_SOURCE_FILES_PATH
 
 logger = logging.getLogger(__name__)
 
@@ -49,18 +50,10 @@ def load_simple_files(spark: SparkSession, settings):
     """Load Batch 1 simple delimited source files into ``stg_`` temporary views."""
     logger.info("========== Starting Historical load of simple source files ==========")
 
-    source_dir = os.getenv("HISTORICAL_LOAD_SOURCE_FILES_PATH")
-    if not source_dir:
-        logger.warning(
-            "HISTORICAL_LOAD_SOURCE_FILES_PATH is not set, skipping simple files load"
-        )
-        return
-
-    source_path = Path(source_dir)
     for source_file_name, cfg in settings.source_files.items():
         _loader_helper(
             spark=spark,
-            source_dir=source_path,
+            source_dir=HISTORICAL_LOAD_SOURCE_FILES_PATH,
             source_file_name=source_file_name,
             cfg=cfg,
         )

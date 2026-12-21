@@ -5,6 +5,8 @@ from pathlib import Path
 from delta import configure_spark_with_delta_pip
 from pyspark.sql import SparkSession
 
+from src.constant import ROOT
+
 
 def create_spark_session(
     app_name: str,
@@ -18,10 +20,8 @@ def create_spark_session(
 
     master_val = "local[*]" if options.spark.use_all_cores else "local[4]"
 
-    project_root = Path(__file__).resolve().parents[1]
-
     # Absolute paths are used as-is; relative paths resolve against the project root.
-    warehouse_path = (project_root / warehouse_path).resolve()
+    warehouse_path = (ROOT / warehouse_path).resolve()
 
     warehouse_path.mkdir(parents=True, exist_ok=True)
 

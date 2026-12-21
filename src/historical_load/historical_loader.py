@@ -1,9 +1,12 @@
 import logging
-import os
-from pathlib import Path
 
 from pyspark.sql import SparkSession
 
+from src.constant import (
+    AUDIT_SCRIPTS_PATH,
+    HISTORICAL_LOAD_INSERT_SCRIPTS_PATH,
+    HISTORICAL_LOAD_SCHEMA_SCRIPTS_PATH,
+)
 from src.historical_load.audit_runner import initialize_warehouse_schemas, run_validation
 from src.historical_load.loaders.load_dimaccount import load_dimaccount
 from src.historical_load.loaders.load_dimbroker import load_dimbroker
@@ -28,17 +31,6 @@ from src.historical_load.loaders.load_tradetype import load_tradetype
 logger = logging.getLogger(__name__)
 
 
-def _check_path_exists(name: str, path: str) -> None:
-    """Check that a required environment variable is set.
-
-    Raises:
-        ValueError: If the environment variable is not set or empty.
-    """
-
-    if not path:
-        raise ValueError(f"{name} is not set")
-
-
 def run_historical_loader(spark: SparkSession, settings: dict) -> None:
     """Function to load all historical data into the Data Warehouse.
     It calls each individual loader function for each reference table and fact table.
@@ -49,11 +41,9 @@ def run_historical_loader(spark: SparkSession, settings: dict) -> None:
 
     logger.info("========== Starting Historical load of reference tables ==========")
 
-    schema_path = os.getenv("HISTORICAL_LOAD_SCHEMA_SCRIPTS_PATH")
-    _check_path_exists("HISTORICAL_LOAD_SCHEMA_SCRIPTS_PATH", schema_path)
-    insert_path = os.getenv("HISTORICAL_LOAD_INSERT_SCRIPTS_PATH")
-    _check_path_exists("HISTORICAL_LOAD_INSERT_SCRIPTS_PATH", insert_path)
-    audit_sql_path = Path(schema_path).parent / "audit"
+    schema_path = HISTORICAL_LOAD_SCHEMA_SCRIPTS_PATH
+    insert_path = HISTORICAL_LOAD_INSERT_SCRIPTS_PATH
+    audit_sql_path = AUDIT_SCRIPTS_PATH
 
     # Phase 0 (Init): Create all empty DW tables
     # and record the empty BatchID=0 validation baseline + PCR before Batch 1 loads.

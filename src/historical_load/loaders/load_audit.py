@@ -1,9 +1,9 @@
 import logging
-import os
 from pathlib import Path
 
 from pyspark.sql import SparkSession
 
+from src.constant import HISTORICAL_LOAD_SOURCE_FILES_PATH
 from src.historical_load.utils import execute_sql_file, validate_table
 
 logger = logging.getLogger(__name__)
@@ -74,13 +74,10 @@ def load_audit(
         schema_path: Directory containing ``create_audit.sql``.
         insert_path: Directory containing ``insert_audit.sql``.
         batch_dirs: Optional list of batch directories (e.g. ``[Path("data/sf_3/Batch1")]``).
-            Defaults to ``[Path(os.getenv("HISTORICAL_LOAD_SOURCE_FILES_PATH"))]``.
+            Defaults to ``[HISTORICAL_LOAD_SOURCE_FILES_PATH]``.
     """
     if batch_dirs is None:
-        source_path = os.getenv("HISTORICAL_LOAD_SOURCE_FILES_PATH")
-        if not source_path:
-            raise ValueError("HISTORICAL_LOAD_SOURCE_FILES_PATH is not set")
-        batch_dirs = [Path(source_path)]
+        batch_dirs = [HISTORICAL_LOAD_SOURCE_FILES_PATH]
 
     audit_files = _collect_audit_files(batch_dirs)
     logger.info("Loading %d audit CSV files into stg_audit", len(audit_files))

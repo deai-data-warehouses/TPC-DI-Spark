@@ -1,8 +1,5 @@
 import logging
-import os
 import xml.etree.ElementTree as ET
-
-from pathlib import Path
 
 from pyspark.sql import SparkSession
 from pyspark.sql.types import (
@@ -12,6 +9,8 @@ from pyspark.sql.types import (
     StructField,
     StructType,
 )
+
+from src.constant import HISTORICAL_LOAD_SOURCE_FILES_PATH
 
 logger = logging.getLogger(__name__)
 
@@ -213,17 +212,9 @@ def load_xml_files(spark: SparkSession, settings):
 
     logger.info("========== Starting Historical load of XML source files ==========")
 
-    source_path = os.getenv("HISTORICAL_LOAD_SOURCE_FILES_PATH")
-
-    if not source_path:
-        logger.warning(
-            "HISTORICAL_LOAD_SOURCE_FILES_PATH is not set, skipping XML load"
-        )
-        return
-
     for file_name in settings.xml_sources:
 
-        file_path = Path(source_path) / file_name
+        file_path = HISTORICAL_LOAD_SOURCE_FILES_PATH / file_name
 
         if not file_path.exists():
             logger.warning("XML source file not found, skipping: %s", file_path)

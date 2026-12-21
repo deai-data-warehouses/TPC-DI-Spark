@@ -1,9 +1,9 @@
 import logging
-import os
 from pathlib import Path
 
 from pyspark.sql import SparkSession
 
+from src.constant import HISTORICAL_LOAD_SOURCE_FILES_PATH
 from src.historical_load.audit_runner import run_validation
 from src.incremental_update.loaders.load_dimaccount import load_dimaccount
 from src.incremental_update.loaders.load_dimcustomer import load_dimcustomer
@@ -128,9 +128,7 @@ def run_incremental_update(
         Ordered list of processed incremental batch directories.
     """
     if historical_batch_dir is None:
-        historical_batch_dir = os.getenv("HISTORICAL_LOAD_SOURCE_FILES_PATH")
-        if not historical_batch_dir:
-            raise ValueError("HISTORICAL_LOAD_SOURCE_FILES_PATH is not set")
+        historical_batch_dir = HISTORICAL_LOAD_SOURCE_FILES_PATH
 
     batches = discover_incremental_batch_dirs(historical_batch_dir)
     if not batches:

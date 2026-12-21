@@ -1,9 +1,9 @@
 import logging
-import os
-from pathlib import Path
 
 from pyspark.sql import SparkSession
 from pyspark.sql import functions as F
+
+from src.constant import HISTORICAL_LOAD_SOURCE_FILES_PATH
 
 logger = logging.getLogger(__name__)
 
@@ -16,34 +16,21 @@ def load_finwire_files(spark: SparkSession, settings: dict):
 
     logger.info("Starting FINWIRE load")
 
-    # 1. Validate source directory.
-    env_path = os.getenv("HISTORICAL_LOAD_SOURCE_FILES_PATH")
-
-    if not env_path:
-        logger.warning("FINWIRE source path is not configured")
-        return None
-
-    source_path = Path(env_path)
-
-    if not source_path.is_dir():
-        logger.warning("FINWIRE source directory not found: %s", source_path)
-        return None
-
     # 2. Read FINWIRE files using Spark.
     # Find valid FINWIRE data files, excluding audit CSV files.
     finwire_files = sorted(
         file_path
-        for file_path in source_path.iterdir()
+        for file_path in HISTORICAL_LOAD_SOURCE_FILES_PATH.iterdir()
         if file_path.is_file()
         and file_path.name.startswith(FINWIRE_PREFIX)
         and not file_path.name.endswith(".csv")
     )
 
     if not finwire_files:
-        logger.warning("No FINWIRE files found in %s, skipping", source_path)
+        logger.warning("No FINWIRE files found in %s, skipping", HISTORICAL_LOAD_SOURCE_FILES_PATH)
         return None
 
-    logger.info("Found %d FINWIRE files in %s", len(finwire_files), source_path)
+    logger.info("Found %d FINWIRE files in %s", len(finwire_files), HISTORICAL_LOAD_SOURCE_FILES_PATH)
 
     # Read only the selected FINWIRE files using Spark.
     # DataFrame API only: Spark Connect has no RDDs (sparkContext) nor Python lambdas.
