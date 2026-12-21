@@ -1,7 +1,7 @@
 WITH daily_cmp AS (
     -- Spec 4.4.1.5: Daily granularity; keep the latest record per company per day.
     SELECT
-        TRIM(cmp.CIK) AS CompanyID,
+        CAST(TRIM(cmp.CIK) AS BIGINT) AS CompanyID,
         cmp.PTS,
         TO_DATE(SUBSTRING(cmp.PTS, 1, 8), 'yyyyMMdd') AS EffectiveDate,
         TRIM(cmp.Status) AS StatusID,
@@ -18,7 +18,7 @@ WITH daily_cmp AS (
         NULLIF(TRIM(cmp.Description), '') AS Description,
         TO_DATE(NULLIF(TRIM(cmp.FoundingDate), ''), 'yyyyMMdd') AS FoundingDate,
         ROW_NUMBER() OVER (
-            PARTITION BY TRIM(cmp.CIK), TO_DATE(SUBSTRING(cmp.PTS, 1, 8), 'yyyyMMdd')
+            PARTITION BY CAST(TRIM(cmp.CIK) AS BIGINT), TO_DATE(SUBSTRING(cmp.PTS, 1, 8), 'yyyyMMdd')
             ORDER BY cmp.PTS DESC
         ) AS rn_day
     FROM stg_finwire_cmp cmp
@@ -219,7 +219,7 @@ SELECT
     'DimCompany' AS MessageSource,
     'Invalid SPRating' AS MessageText,
     'Alert' AS MessageType,
-    CONCAT('CO_ID = ', TRIM(CIK), ', CO_SP_RATE = ', COALESCE(TRIM(SPrating), '')) AS MessageData
+    CONCAT('CO_ID = ', CAST(TRIM(CIK) AS BIGINT), ', CO_SP_RATE = ', COALESCE(TRIM(SPrating), '')) AS MessageData
 FROM stg_finwire_cmp
 WHERE COALESCE(TRIM(SPrating), '') NOT IN (
     'AAA', 'AA', 'AA+', 'AA-',

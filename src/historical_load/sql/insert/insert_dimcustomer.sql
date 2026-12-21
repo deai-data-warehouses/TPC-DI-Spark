@@ -278,11 +278,10 @@ LEFT JOIN TaxRate nat_tx
     ON c.NationalTaxID = nat_tx.TX_ID
 LEFT JOIN TaxRate lcl_tx
     ON c.LocalTaxID = lcl_tx.TX_ID
--- Spec 4.5.4.3: Prospect demographic data applies ONLY to current ACTIVE records
--- (NEW/UPDCUST with no newer UPDCUST/INACT); older versions and INACT rows must have NULLs.
+-- Spec 4.5.4.3: Prospect demographic data applies to current customer records
+-- (NEW/UPDCUST/INACT with IsCurrent = TRUE); older non-current versions remain NULL.
 LEFT JOIN prospect_parsed p
     ON c.IsCurrent = TRUE
-   AND c.StatusID = 'ACTV'
    AND UPPER(c.LastName) = p.LastNameUpper
    AND UPPER(c.FirstName) = p.FirstNameUpper
    AND UPPER(c.AddressLine1) = p.AddressLine1Upper

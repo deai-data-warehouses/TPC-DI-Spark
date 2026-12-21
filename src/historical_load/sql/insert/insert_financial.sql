@@ -43,7 +43,7 @@ JOIN DimCompany dc
         (
             -- Either it is an ID with 10 digits
             TRIM(f.CoNameOrCIK) RLIKE '^[0-9]{10}$'
-            AND CAST(dc.CompanyID AS STRING) = TRIM(f.CoNameOrCIK)
+            AND dc.CompanyID = TRY_CAST(TRIM(f.CoNameOrCIK) AS BIGINT)
         )
         OR
         (

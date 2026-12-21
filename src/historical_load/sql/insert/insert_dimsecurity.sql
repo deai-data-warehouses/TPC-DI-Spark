@@ -19,7 +19,7 @@ WITH securities_with_lookups AS ( -- Get the natural CompanyID from DimCompany a
        AND (
             ( -- Can be an ID, 10 digits
                 TRIM(sec.CoNameOrCIK) RLIKE '^[0-9]{10}$'
-                AND CAST(dc.CompanyID AS STRING) = TRIM(sec.CoNameOrCIK)
+                AND dc.CompanyID = TRY_CAST(TRIM(sec.CoNameOrCIK) AS BIGINT)
             )
             OR
             ( -- or a Name

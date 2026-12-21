@@ -87,7 +87,7 @@ def load_dimcompany(
             f"""
             SELECT
                 COUNT(*) AS raw_cnt,
-                COUNT(DISTINCT TRIM(CIK)) AS distinct_companies,
+                COUNT(DISTINCT CAST(TRIM(CIK) AS BIGINT)) AS distinct_companies,
                 SUM(
                     CASE
                         WHEN COALESCE(TRIM(SPrating), '') NOT IN ({VALID_SP_RATINGS})

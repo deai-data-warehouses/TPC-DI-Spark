@@ -1,6 +1,6 @@
 CREATE TABLE IF NOT EXISTS DimCompany (
     SK_CompanyID BIGINT NOT NULL,
-    CompanyID STRING NOT NULL,
+    CompanyID BIGINT NOT NULL,
     Status STRING NOT NULL,
     Name STRING NOT NULL,
     Industry STRING NOT NULL,
