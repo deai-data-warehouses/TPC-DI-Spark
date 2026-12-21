@@ -15,6 +15,12 @@ export HOME=/tmp
 : "${SPARK_DRIVER_MEMORY:?SPARK_DRIVER_MEMORY must be set (compose.yaml)}"
 : "${SPARK_WAREHOUSE_DIR:?SPARK_WAREHOUSE_DIR must be set (compose.yaml)}"
 
+# G1PeriodicGCInterval: the server outlives each DAG run and an idle JVM never runs a
+# GC, so its heap would stay at its peak. Every 60 s idle, G1 runs a GC and returns
+# the free heap (beyond MaxHeapFreeRatio) to the OS.
+# -G1PeriodicGCInvokesConcurrent: make that a full GC. The default concurrent cycle only
+# frees fully empty regions; Spark's dead memory pages (long[]) sit in old regions next
+# to live objects, and only a full GC (or allocation-driven mixed GCs) reclaims them.
 exec "$SPARK_HOME/sbin/start-connect-server.sh" \
   --master "$SPARK_MASTER" \
   --driver-memory "$SPARK_DRIVER_MEMORY" \
@@ -25,7 +31,7 @@ exec "$SPARK_HOME/sbin/start-connect-server.sh" \
   --conf spark.sql.warehouse.dir="$SPARK_WAREHOUSE_DIR" \
   --conf spark.sql.ansi.enabled=true \
   --conf spark.sql.ansi.doubleQuotedIdentifiers=true \
-  --conf "spark.driver.extraJavaOptions=-XX:MinHeapFreeRatio=10 -XX:MaxHeapFreeRatio=30" \
+  --conf "spark.driver.extraJavaOptions=-XX:MinHeapFreeRatio=10 -XX:MaxHeapFreeRatio=30 -XX:G1PeriodicGCInterval=60000 -XX:-G1PeriodicGCInvokesConcurrent" \
   --conf spark.memory.fraction=0.8 \
   --conf spark.memory.storageFraction=0.3 \
   "$@"
