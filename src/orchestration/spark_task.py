@@ -15,8 +15,12 @@ def spark_session(release: bool = False):
 
     The session stays open on the server when the task ends, unless ``release``.
     """
-    session_id = str(uuid.uuid5(uuid.NAMESPACE_URL, get_current_context()["run_id"]))
+    context = get_current_context()
+    session_id = str(uuid.uuid5(uuid.NAMESPACE_URL, context["run_id"]))
     spark = create_spark_connect_session(SPARK_CONNECT_URL, session_id)
+    # Every Spark job this task runs carries its task_id in jobTags (Spark UI / REST API),
+    # next to the session tag that identifies the DAG run.
+    spark.addTag(context["ti"].task_id)
     try:
         yield spark
     finally:

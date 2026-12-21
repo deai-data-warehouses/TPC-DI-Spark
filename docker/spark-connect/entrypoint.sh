@@ -25,6 +25,9 @@ export HOME=/tmp
 
 # spark.tpcdi.containerMemory is not a Spark setting: it exposes the container's
 # mem_limit to clients, which record it in each Airflow DAG run's note.
+
+# retained*: the Spark UI (in memory, lost on restart) keeps only the last 1000 jobs by
+# default, ~1-2 DAG runs. 10000 keeps about the last 15 runs, at the cost of driver heap.
 exec "$SPARK_HOME/sbin/start-connect-server.sh" \
   --master "$SPARK_MASTER" \
   --driver-memory "$SPARK_DRIVER_MEMORY" \
@@ -41,4 +44,7 @@ exec "$SPARK_HOME/sbin/start-connect-server.sh" \
   --conf spark.scheduler.mode=FAIR \
   --conf spark.scheduler.allocation.file=file:///opt/fairscheduler.xml \
   --conf spark.tpcdi.containerMemory="$SPARK_CONTAINER_MEMORY" \
+  --conf spark.ui.retainedJobs=10000 \
+  --conf spark.ui.retainedStages=20000 \
+  --conf spark.sql.ui.retainedExecutions=10000 \
   "$@"
