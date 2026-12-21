@@ -4,6 +4,11 @@ from pathlib import Path
 from pyspark.sql import SparkSession
 
 from src.constant import HISTORICAL_LOAD_SOURCE_FILES_PATH
+from src.load_source.source_schemas import (
+    HISTORICAL_FILES,
+    INCREMENTAL_FILES,
+    DelimitedFile,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -12,7 +17,7 @@ def _loader_helper(
     spark: SparkSession,
     source_dir: Path,
     source_file_name: str,
-    cfg,
+    cfg: DelimitedFile,
 ) -> bool:
     """Load a single delimited source file into a ``stg_`` temporary view."""
     file_path = source_dir / source_file_name
@@ -24,10 +29,10 @@ def _loader_helper(
     if not source_file_name.endswith((".txt", ".csv")):
         raise ValueError(f"Unsupported file format for {source_file_name}")
 
-    # Source files have no header: read raw columns, then rename from the config schema
+    # Source files have no header: read raw columns, then rename from the spec layout
     df = (
         spark.read.option("sep", cfg.separator)
-        .option("header", str(cfg.header).lower())
+        .option("header", "false")
         .csv(str(file_path))
         .toDF(*cfg.columns)
     )
@@ -50,7 +55,7 @@ def load_simple_files(spark: SparkSession, settings):
     """Load Batch 1 simple delimited source files into ``stg_`` temporary views."""
     logger.info("========== Starting Historical load of simple source files ==========")
 
-    for source_file_name, cfg in settings.source_files.items():
+    for source_file_name, cfg in HISTORICAL_FILES.items():
         _loader_helper(
             spark=spark,
             source_dir=HISTORICAL_LOAD_SOURCE_FILES_PATH,
@@ -80,7 +85,7 @@ def load_incremental_files(
         batch_path,
     )
 
-    for source_file_name, cfg in settings.incremental_source_files.items():
+    for source_file_name, cfg in INCREMENTAL_FILES.items():
         _loader_helper(
             spark=spark,
             source_dir=batch_path,

@@ -49,7 +49,7 @@ Naming conventions: `load_<table>()` in `loaders/load_<table>.py`, `create_<tabl
 
 ## Notes
 
-- If your table needs a source file that is not loaded yet, register it in `config/config.toml` first (columns, separator, header) — see [../docs/3.SourceFilesConfiguration.md](../docs/3.SourceFilesConfiguration.md).
+- If your table needs a source file that is not loaded yet, add it to `HISTORICAL_FILES` in `src/load_source/source_schemas.py` first (separator and columns).
 - The warehouse is **reset before every run** (`runner/utils.py`), so tables are rebuilt from scratch each time — no incremental or merge logic is needed in the insert scripts.
 - `execute_sql_file()` (`historical_load/utils.py`) reads the script and runs each semicolon-separated SQL statement in order (ignoring semicolons inside `--` comments and single-quoted strings); it raises `FileNotFoundError` if the script is missing.
 - `load_industry.py` shows an optional post-load validation pattern (row count, columns, nulls) gated by `settings.run.debugging` in `config.toml` — reuse it if your table needs validation.

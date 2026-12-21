@@ -18,6 +18,7 @@ from src.load_source.source_loader import (
     discover_incremental_batch_dirs,
     incremental_source_loader,
 )
+from src.load_source.source_schemas import INCREMENTAL_FILES
 
 logger = logging.getLogger(__name__)
 
@@ -27,7 +28,7 @@ def _drop_incremental_temp_views(spark: SparkSession, settings) -> None:
     spark.catalog.dropTempView("stg_batch_meta")
     spark.catalog.dropTempView("stg_prospect_latest")
     spark.catalog.dropTempView("stg_prospect_merge_counts")
-    for source_file_name in settings.incremental_source_files:
+    for source_file_name in INCREMENTAL_FILES:
         view_name = "stg_" + source_file_name.rsplit(".", 1)[0]
         spark.catalog.dropTempView(view_name)
 

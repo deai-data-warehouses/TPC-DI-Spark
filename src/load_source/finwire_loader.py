@@ -4,6 +4,7 @@ from pyspark.sql import SparkSession
 from pyspark.sql import functions as F
 
 from src.constant import HISTORICAL_LOAD_SOURCE_FILES_PATH
+from src.load_source.source_schemas import FINWIRE_SCHEMAS
 
 logger = logging.getLogger(__name__)
 
@@ -47,7 +48,7 @@ def load_finwire_files(spark: SparkSession, settings: dict):
                 F.raise_error("Invalid FINWIRE record: record too short"),
             )
             .when(
-                ~record_type.isin(*settings.finwire_schemas),
+                ~record_type.isin(*FINWIRE_SCHEMAS),
                 F.raise_error(F.concat(F.lit("Unknown FINWIRE record type: "), record_type)),
             )
             .otherwise(F.col("value")),
@@ -55,12 +56,12 @@ def load_finwire_files(spark: SparkSession, settings: dict):
     )
 
     # 3. Separate record types.
-    for rec_type, finwire_schema in settings.finwire_schemas.items():
+    for rec_type, fields in FINWIRE_SCHEMAS.items():
 
         # 4. Slice each fixed-width field (1-based); a field without width is the rest of the line.
         columns = []
         offset = 1
-        for field in finwire_schema.fields:
+        for field in fields:
             if field.width is None:
                 value = F.expr(f"substring(value, {offset})")
             else:

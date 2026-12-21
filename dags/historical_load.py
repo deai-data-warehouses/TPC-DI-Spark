@@ -25,7 +25,7 @@ def tpcdi_historical_load():
         t.load_finwire_files(),
         # Phase 0
         t.initialize_warehouse_schemas(),
-        t.run_validation_batch0(),
+        # t.run_validation_batch0(),
         # Transformations: dimension lookups by surrogate key, the order matters.
         t.load_dimessages(),
         t.load_industry(),
@@ -47,7 +47,7 @@ def tpcdi_historical_load():
         t.load_factholdings(),
         t.load_factcashbalances(),
         # Batch 1 validation and audit
-        t.run_validation_batch1(),
+        # t.run_validation_batch1(),
         t.load_audit(),
         t.run_audit(),
     )

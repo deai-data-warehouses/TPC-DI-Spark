@@ -6,7 +6,7 @@ from airflow.sdk import cross_downstream, dag
 # The src.* and config.* packages are imported from the repo root.
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from src.orchestration import historical_load_tasks as t  # noqa: E402
+from src.orchestration import historical_load_tasks as t
 
 
 @dag(
@@ -20,13 +20,13 @@ def tpcdi_historical_load_parallel():
     reset = t.reset_warehouse()
 
     # Staging (independent of each other) and Phase 0.
-    simple = t.load_simple_files()
-    xml = t.load_xml_files()  # stg_customermgmt
+    simple  = t.load_simple_files()
+    xml     = t.load_xml_files()  # stg_customermgmt
     finwire = t.load_finwire_files()  # stg_finwire_cmp|sec|fin
-    init = t.initialize_warehouse_schemas()
+    init    = t.initialize_warehouse_schemas()
     validation0 = t.run_validation_batch0()
     reset >> [simple, xml, finwire, init]
-    init >> validation0
+    init  >> validation0
 
     # Transformations
     dimessages        = t.load_dimessages()

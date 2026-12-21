@@ -5,6 +5,7 @@ from pyspark.sql import SparkSession
 
 from src.constant import HISTORICAL_LOAD_SOURCE_FILES_PATH
 from src.historical_load.utils import execute_sql_file, validate_table
+from src.load_source.source_schemas import AUDIT_COLUMNS
 
 logger = logging.getLogger(__name__)
 
@@ -70,7 +71,7 @@ def load_audit(
 
     Args:
         spark: Active SparkSession.
-        settings: Loaded project configuration (provides ``audit_schema.columns``).
+        settings: Loaded project configuration (provides ``run.debugging``).
         schema_path: Directory containing ``create_audit.sql``.
         insert_path: Directory containing ``insert_audit.sql``.
         batch_dirs: Optional list of batch directories (e.g. ``[Path("data/sf_3/Batch1")]``).
@@ -87,7 +88,7 @@ def load_audit(
         spark.read.option("sep", ",")
         .option("header", "true")
         .csv(audit_files)
-        .toDF(*settings.audit_schema.columns)
+        .toDF(*AUDIT_COLUMNS)
     )
     stg_audit_df.createOrReplaceTempView("stg_audit")
 

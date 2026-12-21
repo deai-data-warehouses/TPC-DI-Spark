@@ -11,6 +11,7 @@ from pyspark.sql.types import (
 )
 
 from src.constant import HISTORICAL_LOAD_SOURCE_FILES_PATH
+from src.load_source.source_schemas import CUSTOMER_MGMT_FILE
 
 logger = logging.getLogger(__name__)
 
@@ -212,31 +213,29 @@ def load_xml_files(spark: SparkSession, settings):
 
     logger.info("========== Starting Historical load of XML source files ==========")
 
-    for file_name in settings.xml_sources:
+    file_path = HISTORICAL_LOAD_SOURCE_FILES_PATH / CUSTOMER_MGMT_FILE
 
-        file_path = HISTORICAL_LOAD_SOURCE_FILES_PATH / file_name
+    if not file_path.exists():
+        logger.warning("XML source file not found, skipping: %s", file_path)
+        return
 
-        if not file_path.exists():
-            logger.warning("XML source file not found, skipping: %s", file_path)
-            continue
+    try:
+        records = _parse_customer_mgmt_xml(file_path)
+        schema = get_customer_mgmt_schema()
 
-        try:
-            records = _parse_customer_mgmt_xml(file_path)
-            schema = get_customer_mgmt_schema()
+        df = spark.createDataFrame(records, schema=schema)
 
-            df = spark.createDataFrame(records, schema=schema)
+        view_name = "stg_" + file_path.stem.lower()
+        df.createOrReplaceTempView(view_name)
 
-            view_name = "stg_" + file_path.stem.lower()
-            df.createOrReplaceTempView(view_name)
+        logger.info(
+            "XML source loaded: %s registered as temporary view '%s'",
+            CUSTOMER_MGMT_FILE,
+            view_name,
+        )
 
-            logger.info(
-                "XML source loaded: %s registered as temporary view '%s'",
-                file_name,
-                view_name,
-            )
-
-        except Exception:
-            logger.exception("Failed to load XML source file: %s", file_name)
-            raise
+    except Exception:
+        logger.exception("Failed to load XML source file: %s", CUSTOMER_MGMT_FILE)
+        raise
 
     logger.info("========== Finished Historical load of XML source files ==========")
