@@ -1,3 +1,5 @@
+from airflow.sdk import TaskGroup
+
 from config.load_config import settings
 
 from src.audit import audit_runner
@@ -54,3 +56,17 @@ load_audit_all_batches = spark_task(
     _reload_audit_all_batches, task_id="load_audit_all_batches", settings=settings
 )
 run_audit  = spark_task(audit_runner.run_audit, release=True, audit_sql_path=AUDIT_SCRIPTS_PATH)
+
+
+# Task group: the last stage of every DAG run (run_audit releases the session).
+
+def audit(all_batches: bool = False) -> TaskGroup:
+    """Load the Audit table and run tpcdi_audit.sql.
+
+    all_batches: load the *_audit.csv of Batch 1, 2 and 3 (a run that applied the
+    Incremental Update), not only Batch 1's.
+    """
+    with TaskGroup(group_id="audit") as group:
+        load = load_audit_all_batches() if all_batches else load_audit()
+        load >> run_audit()
+    return group

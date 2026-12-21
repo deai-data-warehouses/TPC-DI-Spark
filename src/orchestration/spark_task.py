@@ -1,7 +1,7 @@
 import uuid
 from contextlib import contextmanager
 
-from airflow.sdk import Param, get_current_context, task
+from airflow.sdk import Param, get_current_context, task, teardown
 
 from config.load_config import Config, settings
 
@@ -64,3 +64,30 @@ def spark_task(fn, task_id=None, release=False, **kwargs):
             fn(spark=spark, **call_kwargs)
 
     return run
+
+
+def force_gc():
+    """Add a teardown task that runs a full GC on the Spark Connect server, so it
+    returns its free heap to the OS. Call it inside a DAG, after its last task.
+
+    As a teardown it runs even if an upstream task failed, and its own state does
+    not count for the DAG run's (which still fails when a load fails). A new
+    teardown is built per call: Airflow's decorator sets the trigger rule on its
+    own kwargs when called, so calling one twice (one per DAG) raises.
+    """
+
+    @teardown
+    def force_gc():
+        # A throwaway session, not the DAG run's one: run_audit releases that
+        # session, and a released session id cannot be reopened.
+        # System.gc() is invoked through reflect(), which runs inside a Spark task:
+        # with a local[*] master that is the server's own JVM (on a cluster it would
+        # be an executor's).
+        spark = create_spark_connect_session(SPARK_CONNECT_URL, str(uuid.uuid4()))
+        try:
+            spark.sql("SELECT reflect('java.lang.System', 'gc')").collect()
+        finally:
+            spark.release_session_on_close = True
+            spark.stop()
+
+    return force_gc()

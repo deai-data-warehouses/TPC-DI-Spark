@@ -1,11 +1,13 @@
 """Incremental Update (Batch 2 and 3) Airflow tasks: one task per pipeline step.
 
-The DAG in dags/incremental_update.py declares the dependencies between them. It runs
-on the warehouse a tpcdi_historical_load* DAG run left behind: attach_warehouse is its
-first Spark task.
+The task group incremental_batch (at the end) declares the dependencies between them,
+once per batch. A DAG that runs only the Incremental Update works on the warehouse a
+tpcdi_historical_load* DAG run left behind: attach_warehouse is its first Spark task.
 """
 
 import logging
+
+from airflow.sdk import TaskGroup
 
 from config.load_config import settings
 from src.constant import (
@@ -30,6 +32,7 @@ from src.incremental_update.loaders.load_prospect_latest_view import (
     load_prospect_latest_view as _load_prospect_latest_view,
 )
 from src.load_source.simple_files_loader import load_incremental_files
+from src.orchestration import audit_tasks as a
 from src.orchestration.spark_task import spark_task
 
 logger = logging.getLogger(__name__)
@@ -93,34 +96,57 @@ def _load_batch_files(spark, settings, batch_id: int) -> None:
     logger.info("Batch %d staged (BatchDate=%s)", batch_id, meta["BatchDate"])
 
 
-# Batch 2
-load_incremental_files_batch2 = spark_task(
-    _load_batch_files, task_id="load_incremental_files_batch2", settings=settings, batch_id=2
-)
-load_prospect_latest_view_batch2 = spark_task(
-    _load_prospect_latest_view, task_id="load_prospect_latest_view_batch2", **TABLE_ARGS
-)
-load_dimcustomer_batch2       = spark_task(_load_dimcustomer, task_id="load_dimcustomer_batch2", **TABLE_ARGS)
-load_dimaccount_batch2        = spark_task(_load_dimaccount, task_id="load_dimaccount_batch2", **TABLE_ARGS)
-load_prospect_batch2          = spark_task(_load_prospect, task_id="load_prospect_batch2", **TABLE_ARGS)
-load_dimtrade_batch2          = spark_task(_load_dimtrade, task_id="load_dimtrade_batch2", **TABLE_ARGS)
-load_factcashbalances_batch2  = spark_task(_load_factcashbalances, task_id="load_factcashbalances_batch2", **TABLE_ARGS)
-load_factholdings_batch2      = spark_task(_load_factholdings, task_id="load_factholdings_batch2", **TABLE_ARGS)
-load_factwatches_batch2       = spark_task(_load_factwatches, task_id="load_factwatches_batch2", **TABLE_ARGS)
-load_factmarkethistory_batch2 = spark_task(_load_factmarkethistory, task_id="load_factmarkethistory_batch2", **TABLE_ARGS)
+# One task per table, the same for both batches: incremental_batch adds each one once per
+# batch, and its group's prefix tells them apart (batch2.load_dimcustomer, ...).
+load_prospect_latest_view = spark_task(_load_prospect_latest_view, **TABLE_ARGS)
+load_dimcustomer          = spark_task(_load_dimcustomer, **TABLE_ARGS)
+load_dimaccount           = spark_task(_load_dimaccount, **TABLE_ARGS)
+load_prospect             = spark_task(_load_prospect, **TABLE_ARGS)
+load_dimtrade             = spark_task(_load_dimtrade, **TABLE_ARGS)
+load_factcashbalances     = spark_task(_load_factcashbalances, **TABLE_ARGS)
+load_factholdings         = spark_task(_load_factholdings, **TABLE_ARGS)
+load_factwatches          = spark_task(_load_factwatches, **TABLE_ARGS)
+load_factmarkethistory    = spark_task(_load_factmarkethistory, **TABLE_ARGS)
 
-# Batch 3
-load_incremental_files_batch3 = spark_task(
-    _load_batch_files, task_id="load_incremental_files_batch3", settings=settings, batch_id=3
-)
-load_prospect_latest_view_batch3 = spark_task(
-    _load_prospect_latest_view, task_id="load_prospect_latest_view_batch3", **TABLE_ARGS
-)
-load_dimcustomer_batch3       = spark_task(_load_dimcustomer, task_id="load_dimcustomer_batch3", **TABLE_ARGS)
-load_dimaccount_batch3        = spark_task(_load_dimaccount, task_id="load_dimaccount_batch3", **TABLE_ARGS)
-load_prospect_batch3          = spark_task(_load_prospect, task_id="load_prospect_batch3", **TABLE_ARGS)
-load_dimtrade_batch3          = spark_task(_load_dimtrade, task_id="load_dimtrade_batch3", **TABLE_ARGS)
-load_factcashbalances_batch3  = spark_task(_load_factcashbalances, task_id="load_factcashbalances_batch3", **TABLE_ARGS)
-load_factholdings_batch3      = spark_task(_load_factholdings, task_id="load_factholdings_batch3", **TABLE_ARGS)
-load_factwatches_batch3       = spark_task(_load_factwatches, task_id="load_factwatches_batch3", **TABLE_ARGS)
-load_factmarkethistory_batch3 = spark_task(_load_factmarkethistory, task_id="load_factmarkethistory_batch3", **TABLE_ARGS)
+
+# Task group: one incremental batch, from loading its files to its validation.
+# Call it inside a DAG, once per batch and in order: Batch 3 builds on Batch 2's results
+# and reuses its stg_* view names.
+
+def incremental_batch(batch_id: int) -> TaskGroup:
+    """Batch ``batch_id``'s tasks, in a group named batch<batch_id>.
+
+    Edges follow the tables each sql/*.sql script reads. Every task also reads
+    stg_batch_meta, so all of them come after the batch's file load.
+    """
+    with TaskGroup(group_id=f"batch{batch_id}") as group:
+        # The only task that depends on the batch: built here, with its batch_id.
+        load_files = spark_task(
+            _load_batch_files, task_id="load_incremental_files",
+            settings=settings, batch_id=batch_id,
+        )
+        files = load_files()  # the batch's stg_* views and stg_batch_meta
+        prospect_latest   = load_prospect_latest_view()
+        dimcustomer       = load_dimcustomer()
+        dimaccount        = load_dimaccount()
+        prospect          = load_prospect()
+        dimtrade          = load_dimtrade()
+        factcashbalances  = load_factcashbalances()
+        factholdings      = load_factholdings()
+        factwatches       = load_factwatches()
+        factmarkethistory = load_factmarkethistory()
+
+        files >> [prospect_latest, factmarkethistory]       # stg_DailyMarket, unchanged dims
+        prospect_latest >> dimcustomer                      # stg_Customer, stg_prospect_latest
+        dimcustomer >> [dimaccount, factwatches, prospect]
+        # Prospect's MERGE changes the table stg_prospect_latest is a (lazy) view over:
+        # it must run after every reader of that view (DimCustomer, above).
+        dimaccount >> [dimtrade, factcashbalances]          # stg_Trade, stg_CashTransaction
+        dimtrade >> factholdings                            # stg_HoldingHistory
+
+        # tpcdi_validation.sql logs under MAX(BatchID) in DImessages, so it must run after
+        # every task of this batch and before any task of the next one.
+        validation = getattr(a, f"run_validation_batch{batch_id}")()
+        [dimaccount, prospect, dimtrade, factcashbalances, factholdings,
+         factwatches, factmarkethistory] >> validation
+    return group
