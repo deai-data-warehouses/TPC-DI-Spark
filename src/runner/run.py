@@ -49,23 +49,27 @@ def run():
         run_historical_loader(spark=spark, settings=settings)
 
         # 5. Execute Incremental Update.
+        historical_batch_dir = os.getenv("HISTORICAL_LOAD_SOURCE_FILES_PATH")
+        if not historical_batch_dir:
+            raise ValueError("HISTORICAL_LOAD_SOURCE_FILES_PATH is not set")
+
         schema_path = os.getenv("HISTORICAL_LOAD_SCHEMA_SCRIPTS_PATH")
         insert_path = os.getenv("HISTORICAL_LOAD_INSERT_SCRIPTS_PATH")
         audit_sql_path = Path(schema_path).parent / "audit"
-        run_incremental_update(
+        incremental_batch_dirs = run_incremental_update(
             spark=spark,
             settings=settings,
+            historical_batch_dir=historical_batch_dir,
             audit_sql_path=audit_sql_path,
         )
 
         # 6. Load DIGen ground-truth *_audit.csv files and run the TPC-DI audit suite.
-        # Step 4 will pass batch_dirs=[Path(historical_batch_dir), *incremental_batch_dirs]
-        # once Step 3 populates Batch 2/3 tables.
         load_audit(
             spark=spark,
             settings=settings,
             schema_path=schema_path,
             insert_path=insert_path,
+            batch_dirs=[Path(historical_batch_dir), *incremental_batch_dirs],
         )
         run_audit(spark=spark, audit_sql_path=audit_sql_path)
 
