@@ -24,8 +24,8 @@ from src.orchestration.spark_task import DAG_PARAMS
 def tpcdi_historical_load():
     # A fresh Spark Connect server per run (own event log, cold start); down is a
     # teardown: it stops the server even if a task failed.
-    up, down = spark_server_up(), spark_server_down()
-    up >> down
+    up = spark_server_up().as_setup()
+    down = spark_server_down().as_teardown(setups=up)
     up >> record_run_metadata() >> t.historical_load() >> a.audit() >> down
 
 

@@ -32,8 +32,8 @@ def tpcdi_incremental_update():
     # Batch 3 builds on Batch 2's results: the batches run in order.
     # A fresh Spark Connect server per run (own event log, cold start); down is a
     # teardown: it stops the server even if a task failed.
-    up, down = spark_server_up(), spark_server_down()
-    up >> down
+    up = spark_server_up().as_setup()
+    down = spark_server_down().as_teardown(setups=up)
     (
         up
         >> record_run_metadata()

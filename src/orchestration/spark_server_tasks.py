@@ -6,9 +6,14 @@ holds that run only. record_run_metadata writes the app id in the run's note.
 
 Use them as a setup/teardown pair, so the server is stopped even if a task failed:
 
-    up, down = spark_server_up(), spark_server_down()
+    up = spark_server_up().as_setup()
+    down = spark_server_down().as_teardown(setups=up)
     up >> record_run_metadata() >> ... >> down
-    up >> down
+
+They are plain @task functions, made setup/teardown per DAG with as_setup() and
+as_teardown(). The @setup/@teardown decorators are not used: @teardown keeps the
+trigger rule it sets in its own kwargs, so its second call (the second DAG that
+uses it) raises "Trigger rule not configurable for teardown tasks".
 
 Neither task is ETL work: leave them out of the run's measured time.
 Never run two DAGs at once: one run's teardown would stop the other's server.
@@ -18,7 +23,7 @@ import logging
 import os
 import subprocess
 
-from airflow.sdk import setup, teardown
+from airflow.sdk import task
 
 from src.constant import ROOT
 
@@ -49,36 +54,26 @@ def _compose(*args: str) -> None:
         raise RuntimeError(f"{' '.join(cmd)} failed with exit code {result.returncode}")
 
 
-# Built per call, like force_gc: Airflow's decorators set the trigger rule on their own
-# kwargs when called, so calling one twice (one per DAG) raises.
+@task
 def spark_server_up():
-    """Add a setup task that starts a fresh Spark Connect server and waits until it is up."""
-
-    @setup
-    def spark_server_up():
-        # --force-recreate: a new container (new JVM, new event log) even if one is
-        # already running, e.g. started by hand.
-        # --wait: return once the healthcheck passes (the server accepts connections).
-        # The image is not rebuilt here: after changing docker/spark-connect/, run
-        # `docker compose build spark-connect` once.
-        _compose(
-            "up", "-d", "--force-recreate",
-            "--wait", "--wait-timeout", str(WAIT_TIMEOUT_S),
-            SERVICE,
-        )
-
-    return spark_server_up()
+    """Start a fresh Spark Connect server and wait until it is up (use with as_setup())."""
+    # --force-recreate: a new container (new JVM, new event log) even if one is
+    # already running, e.g. started by hand.
+    # --wait: return once the healthcheck passes (the server accepts connections).
+    # The image is not rebuilt here: after changing docker/spark-connect/, run
+    # `docker compose build spark-connect` once.
+    _compose(
+        "up", "-d", "--force-recreate",
+        "--wait", "--wait-timeout", str(WAIT_TIMEOUT_S),
+        SERVICE,
+    )
 
 
+@task
 def spark_server_down():
-    """Add a teardown task that stops and removes the Spark Connect server's container.
+    """Stop and remove the Spark Connect server's container (use with as_teardown()).
 
     As a teardown it runs even if an upstream task failed (once spark_server_up
     succeeded), and its own state does not count for the DAG run's.
     """
-
-    @teardown
-    def spark_server_down():
-        _compose("down")
-
-    return spark_server_down()
+    _compose("down")
