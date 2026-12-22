@@ -22,6 +22,14 @@ prior_cash AS (
     SELECT
         AccountID,
         Cash AS prior_balance
+    -- prior_cash: último saldo conocido de cada cuenta antes de este batch.
+    -- DimAccount ya se actualizó en este batch: si la cuenta tuvo una versión
+    -- nueva, su SK_AccountID vigente todavía no tiene filas en FactCashBalances
+    -- (los saldos anteriores apuntan a SKs de versiones viejas). Buscar por la
+    -- SK vigente no encontraría nada y el saldo arrancaría de 0. Por eso se
+    -- traduce cada fila a su AccountID uniendo con cualquier versión de
+    -- DimAccount (sin filtrar IsCurrent) y se toma la más reciente por
+    -- AccountID.
     FROM (
         SELECT
             da.AccountID,

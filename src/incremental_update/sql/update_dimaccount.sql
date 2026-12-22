@@ -5,6 +5,7 @@
 MERGE INTO DimAccount AS target
 USING (
     WITH batch_meta AS (
+        -- One row table
         SELECT BatchID, BatchDate
         FROM stg_batch_meta
         LIMIT 1
@@ -50,6 +51,13 @@ USING (
             ON ad.StatusID = TRIM(st.ST_ID)
     ),
     customer_cascade_changes AS (
+        -- El caso que contemplamos con esto es el siguiente: un cliente se
+        -- actualiza en DimCustomer (a partir de Customer.txt). Esto hace que se
+        -- cambie cuál es el current SK_CustomerID para ese CustomerID. Si hay
+        -- cuentas asociadas a ese cliente, debemos actualizar el SK_CustomerID
+        -- de esas cuentas para que apunten al nuevo SK_CustomerID. Además, si
+        -- el cliente se vuelve Inactive, debemos propagar ese cambio a las
+        -- cuentas asociadas, para que también se vuelvan Inactive.
         SELECT
             a.AccountID,
             a.SK_BrokerID,
@@ -62,6 +70,10 @@ USING (
             a.TaxStatus
         FROM DimAccount a
         LEFT ANTI JOIN account_dedup_latest ad
+            -- Me quedo con las cuentas de DimAccount que no aparecieron en el
+            -- archivo de cuentas (Account.txt) de este batch. Esas son las que
+            -- podrían haber sufrido cambios por cascada desde DimCustomer.
+            -- LEFT ANTI JOIN = "todas las filas de la izquierda que no tienen match en la derecha"
             ON a.AccountID = ad.AccountID
         JOIN DimCustomer prev_c
             ON a.SK_CustomerID = prev_c.SK_CustomerID
@@ -77,6 +89,7 @@ USING (
         SELECT * FROM customer_cascade_changes
     ),
     max_sk AS (
+        -- One row table
         SELECT COALESCE(MAX(SK_AccountID), 0) AS max_sk
         FROM DimAccount
     ),
@@ -94,22 +107,36 @@ USING (
             bm.BatchDate AS EffectiveDate,
             DATE('9999-12-31') AS EndDate
         FROM combined_changes cc
+        -- CROSS JOIN = cartesian product. As max_sk and batch_meta are one-row
+        -- tables, this will just add those values to each row of
+        -- combined_changes.
         CROSS JOIN max_sk ms
         CROSS JOIN batch_meta bm
     ),
     merge_source AS (
         SELECT
+            -- Haciendo merge_key NULL para las filas nuevas, así no hacen match
+            -- con ninguna fila existente en DimAccount y se insertan como
+            -- nuevas.
             CAST(NULL AS BIGINT) AS merge_key,
             nv.*
         FROM new_versions nv
         UNION ALL
         SELECT
+            -- Para las filas existentes, el merge_key es el AccountID, así
+            -- hacen match con la fila correspondiente en DimAccount y se
+            -- actualizan.
             nv.AccountID AS merge_key,
             nv.*
         FROM new_versions nv
         JOIN DimAccount existing
             ON existing.IsCurrent = TRUE
            AND existing.AccountID = nv.AccountID
+        -- El UNION ALL va a generar duplicados para las cuentas que ya existían
+        -- en DimAccount y que también tienen cambios en este batch. Una
+        -- repetición va a ser con merge_key en NULL (para insertarla como nueva
+        -- versión) y otra va a ser con merge_key en el AccountID (para
+        -- actualizar la versión existente)
     )
     SELECT * FROM merge_source
 ) AS source
