@@ -1,8 +1,34 @@
 WITH finwire_fin AS (
     SELECT
         *,
-        TO_TIMESTAMP(PTS, 'yyyyMMdd-HHmmss') AS RecordPTS -- In the View it is a string
+        TO_TIMESTAMP(PTS, 'yyyyMMdd-HHmmss') AS RecordPTS, -- In the View it is a string
+        -- Computed once per record instead of once per (record, DimCompany row) pair
+        TRIM(CoNameOrCIK) AS CoNameOrCIK_trim,
+        TRIM(CoNameOrCIK) RLIKE '^[0-9]{10}$' AS IsCIK
     FROM stg_finwire_fin
+),
+-- CoNameOrCIK is either a 10-digit CIK or a company name. Matching both in one
+-- join needs an OR, which rules out an equi-join and forces a nested loop join
+-- (every record compared against every DimCompany row). Each branch below is an
+-- equi-join on its own key; the branches are disjoint (IsCIK vs NOT IsCIK).
+financial_with_company AS (
+    SELECT dc.SK_CompanyID, f.*
+    FROM finwire_fin f
+    JOIN DimCompany dc
+        ON dc.CompanyID = TRY_CAST(f.CoNameOrCIK_trim AS BIGINT)
+       AND f.IsCIK
+       AND f.RecordPTS >= dc.EffectiveDate
+       AND f.RecordPTS < dc.EndDate
+
+    UNION ALL
+
+    SELECT dc.SK_CompanyID, f.*
+    FROM finwire_fin f
+    JOIN DimCompany dc
+        ON dc.Name = f.CoNameOrCIK_trim
+       AND NOT f.IsCIK
+       AND f.RecordPTS >= dc.EffectiveDate
+       AND f.RecordPTS < dc.EndDate
 )
 INSERT INTO Financial (
     SK_CompanyID,
@@ -21,7 +47,7 @@ INSERT INTO Financial (
     FI_OUT_DILUT
 )
 SELECT
-    dc.SK_CompanyID,
+    f.SK_CompanyID,
     CAST(f.Year AS INT),
     CAST(f.Quarter AS INT),
     TO_DATE(f.QtrStartDate, 'yyyyMMdd'),
@@ -35,20 +61,4 @@ SELECT
     CAST(f.Liabilities AS DECIMAL(15,2)),
     CAST(f.ShOut AS BIGINT),
     CAST(f.DilutedShOut AS BIGINT)
-FROM finwire_fin f
-JOIN DimCompany dc
-    ON f.RecordPTS >= dc.EffectiveDate
-   AND f.RecordPTS < dc.EndDate
-   AND (
-        (
-            -- Either it is an ID with 10 digits
-            TRIM(f.CoNameOrCIK) RLIKE '^[0-9]{10}$'
-            AND dc.CompanyID = TRY_CAST(TRIM(f.CoNameOrCIK) AS BIGINT)
-        )
-        OR
-        (
-            -- or a Name
-            NOT (TRIM(f.CoNameOrCIK) RLIKE '^[0-9]{10}$')
-            AND dc.Name = TRIM(f.CoNameOrCIK)
-        )
-   );
+FROM financial_with_company f;

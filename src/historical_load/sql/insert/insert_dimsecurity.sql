@@ -1,32 +1,50 @@
-WITH securities_with_lookups AS ( -- Get the natural CompanyID from DimCompany and Status from StatusType
+WITH finwire_sec AS (
+    SELECT
+        *,
+        TO_DATE(SUBSTRING(PTS, 1, 8), 'yyyyMMdd') AS PTSDate,
+        -- Computed once per record instead of once per (record, DimCompany row) pair
+        TRIM(CoNameOrCIK) AS CoNameOrCIK_trim,
+        TRIM(CoNameOrCIK) RLIKE '^[0-9]{10}$' AS IsCIK
+    FROM stg_finwire_sec
+),
+-- CoNameOrCIK is either a 10-digit CIK or a company name. Matching both in one
+-- join needs an OR, which rules out an equi-join and forces a nested loop join
+-- (every record compared against every DimCompany row). Each branch below is an
+-- equi-join on its own key; the branches are disjoint (IsCIK vs NOT IsCIK).
+sec_with_company AS (
+    SELECT dc.CompanyID, sec.*
+    FROM finwire_sec sec
+    JOIN DimCompany dc
+        ON dc.CompanyID = TRY_CAST(sec.CoNameOrCIK_trim AS BIGINT)
+       AND sec.IsCIK
+       AND sec.PTSDate >= dc.EffectiveDate
+       AND sec.PTSDate < dc.EndDate
+
+    UNION ALL
+
+    SELECT dc.CompanyID, sec.*
+    FROM finwire_sec sec
+    JOIN DimCompany dc
+        ON dc.Name = sec.CoNameOrCIK_trim
+       AND NOT sec.IsCIK
+       AND sec.PTSDate >= dc.EffectiveDate
+       AND sec.PTSDate < dc.EndDate
+),
+securities_with_lookups AS ( -- Get the natural CompanyID from DimCompany and Status from StatusType
     SELECT
         TRIM(sec.Symbol) AS Symbol,
         TRIM(sec.IssueType) AS Issue,
         st.ST_NAME AS Status,
         NULLIF(TRIM(sec.Name), '') AS Name,
         TRIM(sec.ExID) AS ExchangeID,
-        dc.CompanyID,
+        sec.CompanyID,
         CAST(TRIM(sec.ShOut) AS BIGINT) AS SharesOutstanding,
         TO_DATE(TRIM(sec.FirstTradeDate), 'yyyyMMdd') AS FirstTrade,
         TO_DATE(TRIM(sec.FirstTradeExchg), 'yyyyMMdd') AS FirstTradeOnExchange,
         CAST(TRIM(sec.Dividend) AS DECIMAL(10,2)) AS Dividend,
         TO_TIMESTAMP(sec.PTS, 'yyyyMMdd-HHmmss') AS RecordPTS,
-        TO_DATE(SUBSTRING(sec.PTS, 1, 8), 'yyyyMMdd') AS EffectiveDate
-    FROM stg_finwire_sec sec
-    JOIN DimCompany dc
-        ON TO_DATE(SUBSTRING(sec.PTS, 1, 8), 'yyyyMMdd') >= dc.EffectiveDate
-       AND TO_DATE(SUBSTRING(sec.PTS, 1, 8), 'yyyyMMdd') < dc.EndDate
-       AND (
-            ( -- Can be an ID, 10 digits
-                TRIM(sec.CoNameOrCIK) RLIKE '^[0-9]{10}$'
-                AND dc.CompanyID = TRY_CAST(TRIM(sec.CoNameOrCIK) AS BIGINT)
-            )
-            OR
-            ( -- or a Name
-                NOT (TRIM(sec.CoNameOrCIK) RLIKE '^[0-9]{10}$')
-                AND dc.Name = TRIM(sec.CoNameOrCIK)
-            )
-       )
+        sec.PTSDate AS EffectiveDate
+    FROM sec_with_company sec
     JOIN StatusType st
         ON TRIM(sec.Status) = TRIM(st.ST_ID)
 ),
